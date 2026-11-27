@@ -25,7 +25,7 @@ often the system accepts an invalid tabular model?
 | 6 | Evaluation harness | All metrics computed outside the sandbox |
 | 7 | Gates G0–G8 and gatekeeper | Hard Pass / Fail / Suspect / Not applicable; no LLM can override a Fail |
 | 8 | Experimenter agent | Bounded loop: propose, run, interpret, refine, submit or stop |
-| 9 | Critic agent | Read-only review; can veto and request verification experiments |
+| 9 | Critic agent | Read-only review with its own token cap; can veto and request verification experiments |
 | 10 | Verification runner | Fixed menu: drop-feature ablation, group-split CV, time-split replay, feature permutation |
 | 11 | Ledger | Append-only record of specs, code hashes, metrics, gate results, reviews and cost |
 | 12 | Benchmark and oracle | Fault injectors F1–F4, oracle sets, hidden manifests, hard negatives |

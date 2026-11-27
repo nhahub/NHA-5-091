@@ -19,7 +19,7 @@ components are LLM agents; everything else is deterministic software.
 | **Critic** | **LLM** | Read-only review of audit report, gate table, metrics, pipeline source and ledger summaries. Cannot see the Experimenter's reasoning or edit code |
 | Verification runner | Deterministic | Runs approved requests from a fixed menu |
 | Ledger | Deterministic | Append-only record of every decision |
-| Lockbox check | Deterministic | One-shot final score with no feedback into the loop |
+| Lockbox check | Deterministic | One-shot final score with no feedback into the loop; its G6 result is final |
 | Reporter | Deterministic | Templated scorecard and report; optional LLM narrative cannot change the verdict |
 
 **Authority order:** Gatekeeper Fail > Critic veto > Gatekeeper Pass.
@@ -51,7 +51,9 @@ verdict. The lockbox result never feeds back into the loop.
 
 ## Isolation invariants
 
-1. The lockbox is never mounted in the sandbox.
+1. The lockbox is never mounted in the sandbox during the loop, and its labels never
+   enter it. After the loop ends, the lockbox features (without labels) go to one
+   final prediction job; its predictions are scored here, once.
 2. The oracle set is never visible to the platform; only benchmark tooling reads
    it.
 3. Metrics are computed only outside the sandbox.
@@ -86,6 +88,37 @@ the gate table, never from a weighted score:
 
 One pinned LLM backbone, accessed through an API behind a small provider
 abstraction.
+
+## LLM providers
+
+Agents depend only on `amlab.llm.LLMClient` (`complete(system, messages)`). Built-in
+providers: `anthropic` (official SDK), `openai_compatible` (any `/chat/completions` server:
+OpenAI, Ollama, vLLM) and `scripted` (tests and replays). A new provider is one class plus
+`register_provider(name, factory)`.
+
+Configuration comes from `configs/llm.yaml` (a `default` block plus optional `experimenter`
+and `critic` blocks), overridden by `AMLAB_LLM_*` / `AMLAB_<ROLE>_LLM_*` variables from
+`.env`. Keys are read from the environment variable named by `api_key_env`; they are never
+written to config or the ledger. Evaluation matrices pin the full config per role and
+ignore environment overrides; every ledger records the resolved config and its fingerprint.
+
+Every call goes through `MeteredClient`, which enforces the role's token cap and writes an
+`llm_call` ledger entry (prompt hash, tokens, latency, text). LangSmith tracing is added
+when `LANGSMITH_TRACING=true`. A response cache exists for development only and is
+refused by the matrix runner.
+
+## Sandbox backends
+
+| Backend | Use | Isolation |
+| --- | --- | --- |
+| `docker` | evaluation (required by the matrix runner) | no network, read-only input, no lockbox, memory/CPU/PID caps, non-root, no capabilities |
+| `local` | development and CI | fresh `python -I` process, stripped environment (no keys), wall-time cap, POSIX memory/CPU limits |
+
+Both run the same `runner.py`, which installs a PEP 578 audit hook after importing the
+trusted libraries: network, subprocesses, environment changes, writes outside the output
+folder and reads outside the Python installation and job folder end the process. The
+harness never unpickles anything: fitted models are pickled and loaded inside the
+sandbox.
 
 ## Mapping components to code
 

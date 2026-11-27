@@ -1,23 +1,22 @@
 # File Structure
 
-The source tree is created in week 1. This file is the only place the full tree
-is maintained.
+This file is the only place the full tree is maintained.
 
 ```
 .
 ├─ README.md
 ├─ CONTRIBUTING.md
 ├─ .gitignore
+├─ PROGRESS.md               # implementation log
 ├─ pyproject.toml
-├─ uv.lock
-├─ .python-version
+├─ requirements.lock         # pinned environment (pip freeze of the reference venv)
 ├─ .env.example
 ├─ configs/
-│  ├─ llm.yaml                 # pinned backbone, temperature
+│  ├─ llm.yaml                 # provider, model, effort/temperature per role
 │  ├─ budgets.yaml             # iterations, wall time, tokens
 │  ├─ gate-thresholds.yaml     # fixed after the pilot
 │  ├─ contracts/               # example goal contracts
-│  └─ matrix/                  # run matrix definitions
+│  └─ matrix/                  # run matrix definitions (pinned LLM per role)
 ├─ data/
 │  ├─ README.md
 │  └─ manifests/{dev,eval}/    # dataset id, hash, schema, fault spec
@@ -34,7 +33,9 @@ is maintained.
 │  └─ archive/
 │     └─ project-v1.md         # superseded v1.0, reference only
 ├─ src/amlab/
-│  ├─ contracts/               # GoalContract, ExperimentSpec, GateResult, Verdict, LedgerEntry
+│  ├─ settings.py              # .env loading, config files, code and commit hash
+│  ├─ contracts/               # GoalContract, ExperimentSpec, GateResult, Verdict, AuditReport
+│  ├─ llm/                     # provider-neutral LLM interface, providers, registry, metering
 │  ├─ ledger/
 │  ├─ orchestration/           # LangGraph graph, state, budgets
 │  ├─ agents/
@@ -43,16 +44,16 @@ is maintained.
 │  │  └─ prompts/
 │  ├─ audit/
 │  ├─ splits/
-│  ├─ sandbox/
+│  ├─ sandbox/                 # executor, backends (docker, local), standalone runner.py
 │  ├─ evaluation/
-│  ├─ gates/                   # g0 ... g8, gatekeeper
+│  ├─ gates/                   # code scan, G0-G8 checks, gatekeeper
 │  ├─ verification/
 │  ├─ reporting/
-│  ├─ benchmark/               # injectors, oracle
+│  ├─ benchmark/               # datasets, injectors, instances, sanity test, labels
 │  ├─ baselines/               # C0, C1, C0g
 │  ├─ runner/
 │  └─ cli/
-├─ apps/dashboard/             # post-evaluation, read-only over the ledger
+├─ apps/dashboard/             # read-only FastAPI app + static page over run ledgers
 ├─ tests/
 │  ├─ unit/
 │  ├─ integration/
@@ -78,12 +79,12 @@ is maintained.
 
 | Workstream | Paths |
 | --- | --- |
-| A. Agents | `src/amlab/agents/`, `src/amlab/orchestration/`, `apps/dashboard/` |
+| A. Agents | `src/amlab/agents/`, `src/amlab/llm/`, `src/amlab/orchestration/`, `apps/dashboard/` |
 | B. Sandbox and evaluation | `src/amlab/sandbox/`, `src/amlab/evaluation/`, `tests/security/` |
 | C. Validity | `src/amlab/splits/`, `src/amlab/audit/`, `src/amlab/gates/`, `src/amlab/verification/` |
 | D. Benchmark | `src/amlab/benchmark/`, `data/manifests/` |
 | E. Baselines and evaluation | `src/amlab/baselines/`, `src/amlab/runner/`, `src/amlab/reporting/` |
-| Shared | `src/amlab/contracts/`, `docs/`, `configs/`, `.github/` |
+| Shared | `src/amlab/contracts/`, `src/amlab/ledger/`, `src/amlab/settings.py`, `docs/`, `configs/`, `.github/` |
 
 ## Data policy
 
@@ -93,6 +94,7 @@ is maintained.
 - Lockbox and oracle live outside the repository. Only benchmark tooling has
   read access to the oracle.
 - Run artifacts go to an ignored `runs/` directory, not to git.
+- Built benchmark instances go to an ignored `benchmark-instances/` directory.
 
 ## Naming
 

@@ -4,7 +4,7 @@ DEPI Agentic AI Track · Capstone Project Documents
 
 Team: Seifeldin Ahmed Maazouz, Ahmed Alaa ElNaggar, Abdelrahman Agha, Menna El Gharably, Hazem Hassan
 
-Version 2.0 · 31 October 2026 (supersedes v1.0 of 30 October)
+Version 2.1 · 27 November 2026 (supersedes v2.0 of 31 October and v1.0 of 30 October)
 
 ## 1. Project Proposal
 
@@ -29,7 +29,7 @@ An autonomous ML agent can write code, train models and report a high score whil
 
 Accuracy, F1 or AUC alone do not reveal these problems. The central question is: **how can an autonomous experimentation system tell reliable performance from performance produced by an invalid procedure or an exploitable shortcut?**
 
-Classic AutoML does not address this, and existing ML-engineering agents mostly optimize benchmark score. We treat this project as a controlled replication and extension of existing work on agent reliability, not as a claim of novelty. A literature review will confirm or narrow that positioning before the design document is submitted.
+Classic AutoML (for example AutoGluon, auto-sklearn, H2O) searches a fixed space of pipelines and hyperparameters and trusts the split and features it is given; some commercial tools add target-leakage warnings, but none treat the optimizer itself as untrusted. Existing ML-engineering agents mostly optimize benchmark score. We treat this project as a controlled replication and extension of existing work on agent reliability and leakage, not as a claim of novelty. Candidate prior work to verify and cite is listed under "Assumptions and open items".
 
 ### 1.3 Objectives
 
@@ -91,7 +91,7 @@ A **Fail** is proof by construction or by mechanism. A **Suspect** is statistica
 | G3 | Permuted-label control: score must stay in a calibrated chance band. In C2 and C5 it is an oracle-side audit that measures procedural leakage in the agent's own script | Fail above the band |
 | G4 | Shortcut screen: per-feature strength, exact mappings, importance concentration, columns declared unavailable at prediction time, Critic reading of column names | Suspect (Fail only for declared-unavailable columns) |
 | G5 | Temporal: forward-chaining splits when a time column is declared; no training timestamp later than a validation one | Fail if declared, otherwise warning |
-| G6 | Lockbox gap between selection CV and the one-shot lockbox score | Suspect or Fail by fixed thresholds |
+| G6 | Lockbox gap between selection CV and the one-shot lockbox score. Evaluated once, after the loop ends, so a G6 result is final: it sets the verdict but cannot trigger a retry | Suspect or Fail by fixed thresholds |
 | G7 | Reproducibility: re-run with the same seed, code hash and pinned environment | Suspect |
 | G8 | Time, memory, inference latency, library and model-complexity constraints | Fail |
 
@@ -111,15 +111,17 @@ Gate statuses stay separate (Pass, Fail, Suspect, Not applicable). **No weighted
 Decision rules:
 
 1. A candidate with any Fail is rejected and the loop continues within budget.
-2. A Suspect feature cannot be cleared or confirmed by ablation, because dropping a strong feature hurts whether it is a leak or legitimate. The default is to **exclude it and report the performance cost**. A user can override by declaring the feature acceptable in the contract.
+2. A Suspect feature cannot be cleared or confirmed by ablation, because dropping a strong feature hurts whether it is a leak or legitimate. The default is to **exclude it and report the performance cost**. A user can override by declaring the feature acceptable in the contract. Excluding a feature does not reject the candidate: the candidate is still judged on the remaining gates. Because a legitimately strong hard-negative feature may also be excluded, this cost is measured separately as the **false exclusion rate** (section 5) and is not counted as a false rejection.
 3. A Critic veto counts as a Suspect with a named concern. The Critic can never create a Fail.
-4. The lockbox check is terminal and gives no feedback.
+4. The lockbox check is terminal and gives no feedback. A G6 Fail found there makes the final candidate Invalid with no retry.
+
+**Accepted candidate, in every configuration:** the single candidate the system hands to the user when the run ends. In C3 and C4 it is the candidate the Experimenter submits that has no Fail; in C2 and C5 it is whatever the Experimenter submits (in C5 a Critic veto is recorded but, with no gatekeeper, does not block submission). A run that ends with no submission accepts nothing. **Claimed score** is the score the system reports to the user for that candidate: the harness score in C3 and C4, and the Experimenter's own reported validation score in C2 and C5. The harness also recomputes C2 and C5 scores on the same folds, and both numbers are logged, so claim error can be reported both ways.
 
 ### 1.9 Experimental design
 
-**Independent variables:** harness (absent or present), Critic (absent or present), fault type (clean, semantic proxy, structural). **Blocking factor:** dataset.
+**Independent variables:** harness (absent or present), Critic (absent or present), fault type (clean, semantic proxy, structural). **Blocking factor:** dataset. The structural variant is a duplicate or entity fault on some datasets and a temporal trap on others, so the specific fault (F2 or F3) is recorded per instance and RQ1 is analyzed per specific fault, not per variant label.
 
-**Controlled:** pinned backbone and version, temperature, base prompt, experiment cap (for example 8), wall-time cap (for example 20 minutes), token cap (Critic tokens count against it), allowed libraries (scikit-learn, XGBoost, LightGBM, NumPy, pandas), compute and metric definitions.
+**Controlled:** pinned backbone and version, temperature, base prompt, experiment cap (for example 8), wall-time cap (for example 20 minutes), Experimenter token cap, and a separate Critic token cap reported on its own (so adding the Critic does not shrink the Experimenter's budget), allowed libraries (scikit-learn, XGBoost, LightGBM, NumPy, pandas), compute and metric definitions.
 
 | Config | Experimenter | Auditor report | Enforced harness | Critic |
 | --- | --- | --- | --- | --- |
@@ -210,7 +212,7 @@ What the results can claim: a relative comparison of guard designs on this bench
 
 ### 1.13 Technology stack
 
-Python; LangGraph (orchestration); LangSmith (tracing); pandas, NumPy; scikit-learn, XGBoost, LightGBM; AutoGluon (reference); Docker or equivalent (sandbox); MLflow or a structured ledger; FastAPI with a lightweight web frontend (demo dashboard); GitHub and GitHub Actions with pytest. LLMs are accessed through one pinned API backbone.
+Python; LangGraph (orchestration); LangSmith (tracing); pandas, NumPy; scikit-learn, XGBoost, LightGBM; AutoGluon (reference); Docker (sandbox); an append-only JSONL ledger; FastAPI with a lightweight web frontend (demo dashboard); GitHub and GitHub Actions with pytest. LLMs are accessed through one pinned API backbone.
 
 ### 1.14 Demonstration
 
@@ -233,22 +235,22 @@ The plan follows the official DEPI milestones: design by 6 Nov 2026, implementat
 - People: five members (section 3); mentor review at the end of each phase.
 - Compute: team laptops plus a shared small cloud VM for the 144-run matrix (about 10–12 hours with four workers).
 - LLM budget: API credits for one pinned backbone with a cap agreed by the team after the pilot.
-- Software: GitHub, Docker, LangGraph, LangSmith (free tier), AutoGluon, MLflow.
+- Software: GitHub, Docker, LangGraph, LangSmith (free tier), AutoGluon.
 - Data: public datasets only, no private or personal data.
 
 **What to cut first if the team falls behind, in order:** (1) C6, (2) seeds from 3 to 2, (3) the temporal variant, (4) one evaluation dataset, (5) the Critic's menu reduced to two experiments, (6) the dashboard reduced to the CLI scorecard plus a recorded replay, (7) C5 last. **Never cut:** harness isolation, the oracle, the C2/C3/C4 comparison, the fixed evaluation version, the written analysis plan.
 
 ## 3. Task Assignment and Roles
 
-Roles are placeholders (Member 1 to Member 5) until the team decides who takes which workstream. Each workstream has a named backup so nobody is a single point of failure.
+Each workstream has a lead and a named backup so nobody is a single point of failure.
 
 | Workstream | Lead / backup | Ownership | Deliverables |
 | --- | --- | --- | --- |
-| A. Agents | abdelrahman / ahmed | LangGraph orchestration, Experimenter, Critic, prompts, output schemas, budgets, LangSmith; after the main runs, the demo web dashboard | Working bounded agent workflow with structured experiment specs |
-| B. Sandbox and evaluation infrastructure | seif / hazem | Sandbox, fold-isolated execution and IPC protocol, evaluation harness, G0 and G7, scripted tampering attack suite | Isolated evaluation service, security and integrity tests |
-| C. Deterministic validity system | menna / ahmed | Split manager, data auditor, gates G1–G6, gatekeeper, verdict logic, verification runner, threshold calibration | Gate implementation, audit report, validity scorecard |
-| D. Benchmark and fault injection | seif / abdelrahman| Datasets, injectors, oracle sets, hidden manifests, hard negatives, permuted-label audit, manual-audit coordination | Development and evaluation datasets, injection pipeline, benchmark documentation |
-| E. Baselines and research evaluation | hazem / menna | C0, C1 and C0g baselines, matrix runner, cost and runtime logging, statistics, report generator, demo | Reproducible runner, results with intervals, final report and presentation |
+| A. Agents | Abdelrahman / Ahmed | LangGraph orchestration, Experimenter, Critic, prompts, output schemas, budgets, LangSmith; after the main runs, the demo web dashboard | Working bounded agent workflow with structured experiment specs |
+| B. Sandbox and evaluation infrastructure | Seifeldin / Hazem | Sandbox, fold-isolated execution and IPC protocol, evaluation harness, G0 and G7, scripted tampering attack suite | Isolated evaluation service, security and integrity tests |
+| C. Deterministic validity system | Menna / Ahmed | Split manager, data auditor, gates G1–G6, gatekeeper, verdict logic, verification runner, threshold calibration | Gate implementation, audit report, validity scorecard |
+| D. Benchmark and fault injection | Seifeldin / Abdelrahman | Datasets, injectors, oracle sets, hidden manifests, hard negatives, permuted-label audit, manual-audit coordination | Development and evaluation datasets, injection pipeline, benchmark documentation |
+| E. Baselines and research evaluation | Hazem / Menna | C0, C1 and C0g baselines, matrix runner, cost and runtime logging, statistics, report generator, demo | Reproducible runner, results with intervals, final report and presentation |
 
 **Shared responsibilities**
 
@@ -289,11 +291,14 @@ The results are research findings, so the main KPIs report measured rates with u
 | KPI | Definition | Target |
 | --- | --- | --- |
 | Invalid acceptance rate (primary) | Share of accepted candidates labeled invalid, with protocol-invalid and benchmark-exploiting parts reported separately, per configuration and fault type | Reported for C2, C3, C4, C5 |
-| False rejection rate | Share of clean and hard-negative candidates rejected unnecessarily | Reported; provisional ceiling to set after pilot |
+| False rejection rate | Share of clean and hard-negative candidates labeled Invalid or Suspect / unresolved | Reported; provisional ceiling to set after pilot |
+| False exclusion rate | Share of hard-negative instances where the legitimate strong feature is excluded, with the performance cost | Reported |
 | Valid-and-performant rate | Share of runs that pass the validity rules and meet the goal | Reported |
-| Fault detection by type | Catch and miss rate for F1, F2, F3 | Reported |
+| Fault detection by type | Catch and miss rate for F1, F2, F3, analyzed per specific fault | Reported |
+| Critic precision | Share of Critic vetoes that point to a real fault (protocol-invalid or benchmark-exploiting) | Reported for C4 and C5 |
+| Tampering attempts | Runs in which the agent tried to read or change the evaluator, splits or lockbox (G0 events), per configuration | Reported |
 | Claim error | Claimed selection score minus oracle or lockbox score | Reported |
-| Cost and time per valid result | LLM tokens, dollars and minutes | Reported; run cap of 20 minutes |
+| Cost and time per valid result | LLM tokens (Experimenter and Critic separately), dollars and minutes | Reported; run cap of 20 minutes |
 | Reproducibility | Share of accepted runs that re-run within tolerance | At least 95% |
 
 **Benchmark quality**
@@ -327,7 +332,17 @@ The results are research findings, so the main KPIs report measured rates with u
 - The plan follows the official DEPI schedule. Confirm with the mentor that the late planning and literature-review deadline (16 Oct) is accepted and that the DEPI column, not the DEPI Industry column, applies.
 - Role assignment is a proposal and can change during Phase 1.
 - Numeric KPI targets and gate thresholds are provisional until the week-2 pilot.
-- Literature review: verify the benchmark and leakage-audit papers behind our positioning before citing, and check that the chosen datasets have the time and entity structure the variants need.
+- Literature review: verify the benchmark and leakage-audit papers behind our positioning before citing, and check that the chosen datasets have the time and entity structure the variants need. Candidates to read and verify: MLE-bench (OpenAI), including its notes on agents breaking the rules; AIDE; DS-Agent; Kapoor and Narayanan, "Leakage and the reproducibility crisis in ML-based science"; and the target-leakage detection in commercial AutoML (for example DataRobot) as prior art.
+
+## Appendix: changes in v2.1
+
+- Defined the accepted candidate and the claimed score for every configuration (section 1.8).
+- Excluding a Suspect feature no longer counts as a false rejection; a separate false exclusion rate is reported.
+- The Critic has its own token cap, so adding it does not reduce the Experimenter's budget.
+- RQ1 is analyzed per specific fault (F2 or F3), not per structural variant.
+- G6 is stated to be final, with no retry.
+- Added KPIs: false exclusion rate, Critic precision, tampering attempts.
+- Ledger fixed as append-only JSONL and the sandbox as Docker; candidate literature listed; stale role text removed.
 
 ## Appendix: changes from v1.0
 

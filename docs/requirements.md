@@ -53,8 +53,10 @@ Invalid or contradictory contracts are rejected before any run starts.
 ### FR-6 Evaluation harness
 
 - Computes all metrics and cost outside the sandbox.
-- Enforces budgets and stops runs at iteration, time or token caps.
-- Performs the one-shot lockbox check.
+- Enforces budgets and stops runs at iteration, time or token caps. The
+  Experimenter and the Critic have separate token caps, logged separately.
+- Performs the one-shot lockbox check. Its G6 result is final and cannot
+  trigger a retry.
 
 ### FR-7 Gates and gatekeeper
 
@@ -66,7 +68,7 @@ Invalid or contradictory contracts are rejected before any run starts.
 | G3 | Permuted-label control within calibrated chance band | Fail above band |
 | G4 | Shortcut screen and declared-unavailable columns | Suspect; Fail only for declared-unavailable columns |
 | G5 | Temporal ordering when a time column is declared | Fail if declared, otherwise warning |
-| G6 | Lockbox gap against fixed thresholds | Suspect or Fail |
+| G6 | Lockbox gap against fixed thresholds, evaluated once after the loop | Suspect or Fail, final |
 | G7 | Reproducibility with same seed, code hash and environment | Suspect |
 | G8 | Time, memory, latency, library and complexity constraints | Fail |
 
@@ -80,7 +82,8 @@ Invalid or contradictory contracts are rejected before any run starts.
 - Reads the contract, audit report and ledger summary.
 - Writes an experiment spec and pipeline source, runs it, interprets results,
   and chooses refine, rerun, submit or stop.
-- Stays within the iteration, time and token caps.
+- Stays within the iteration, time and its own token cap; Critic tokens do
+  not count against it.
 
 ### FR-9 Critic agent
 
@@ -108,6 +111,8 @@ replay, feature permutation.
   optional F4 row-order or ID leak.
 - Each retained fault must inflate selection CV and drop the oracle score.
 - Two labels, reported separately: protocol-invalid and benchmark-exploiting.
+- Each instance records its specific fault (F1, F2, F3 or F4) so results are
+  analyzed per fault, not per variant label.
 - Hard negatives must be accepted: a legitimately strong feature, natural
   categorical duplicates, legitimate time features with a forward split.
 - Instance metadata is hidden from agents.
@@ -148,18 +153,31 @@ filter. No LLM in any of them.
 
 1. A candidate with any Fail is rejected; the loop continues within budget.
 2. A Suspect feature is excluded by default and the performance cost reported;
-   the user may accept it in the contract.
+   the user may accept it in the contract. Exclusion does not reject the
+   candidate and is reported as false exclusion, not false rejection.
 3. A Critic veto is a Suspect with a named concern; never a Fail.
-4. The lockbox check is terminal and gives no feedback.
+4. The lockbox check is terminal and gives no feedback; a G6 Fail there makes
+   the final candidate Invalid with no retry.
+
+**Accepted candidate:** the single candidate handed to the user at the end of
+a run. In C3 and C4, the submitted candidate with no Fail; in C2 and C5,
+whatever the Experimenter submits (a C5 veto is recorded but does not block).
+**Claimed score:** the score reported to the user for it: the harness score in
+C3 and C4, the Experimenter's self-reported score in C2 and C5. The harness
+also recomputes C2 and C5 scores, and both are logged.
 
 ## Key performance indicators
 
 Reported with uncertainty intervals, not pass marks:
 
 - invalid acceptance rate, split into protocol-invalid and benchmark-exploiting
-- false rejection rate
+- false rejection rate (clean or hard-negative candidates labeled Invalid or
+  Suspect / unresolved)
+- false exclusion rate (legitimate strong feature excluded) and its cost
 - valid-and-performant rate
-- fault detection by type
+- fault detection by specific fault type
+- Critic precision (share of vetoes that point to a real fault)
+- tampering attempts per configuration (G0 events)
 - claim error (claimed score minus oracle or lockbox score)
 - cost and time per valid result
 - reproducibility rate
