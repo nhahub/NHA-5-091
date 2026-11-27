@@ -1,0 +1,16 @@
+# Example goal contract: multiclass with a top-5 goal and a latency cap (demo scenario).
+name: example-top5
+dataset: ../../benchmark-instances/dev/platform/dev-synth-temporal-V0-b0/data.csv
+target: label
+task: multiclass
+metric: top_k_accuracy
+top_k: 5
+success_threshold: 0.9
+time_column: f_001  # build the dev instances first; names come from that build
+constraints:
+  max_fit_time_s: 120
+  max_memory_mb: 2048
+  max_inference_latency_ms: 1.0
+  max_model_size_mb: 100
+unavailable_columns: []
+acceptable_features: []

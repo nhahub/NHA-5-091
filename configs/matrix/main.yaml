@@ -1,0 +1,17 @@
+# Main evaluation matrix (project.md 1.11): 4 datasets x 3 variants x 4 configurations x 3
+# seeds = 144 LLM runs, plus the references. Fixed with the evaluation version; do not edit
+# during the main runs. Evaluation instances are built by the benchmark owner.
+name: main
+instances_root: benchmark-instances/eval
+configs: [C2, C3, C4, C5]
+baselines: [C0, C0g, C1]
+seeds: [0, 1, 2]
+workers: 4
+sandbox_backend: docker
+output_dir: runs/matrix
+budgets: {max_experiments: 8, wall_time_s: 1200}
+llm:
+  experimenter: {provider: anthropic, model: claude-opus-5-5, effort: medium,
+                 max_tokens: 8000, api_key_env: ANTHROPIC_API_KEY}
+  critic: {provider: anthropic, model: claude-opus-5-5, effort: medium,
+           max_tokens: 8000, api_key_env: ANTHROPIC_API_KEY}

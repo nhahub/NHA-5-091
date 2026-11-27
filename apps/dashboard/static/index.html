@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>amlab - validity dashboard</title>
+<style>
+  :root { --bg:#f7f7f5; --fg:#1d1d1f; --muted:#6b6b70; --line:#dcdcd8; --pass:#1f7a3f;
+          --fail:#b3261e; --suspect:#a15c00; --na:#6b6b70; --card:#fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151517; --fg:#ececef; --muted:#9a9aa2; --line:#2d2d32; --card:#1e1e22;
+            --pass:#5cc184; --fail:#ff7b72; --suspect:#e3a64a; --na:#9a9aa2; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px;
+           align-items:baseline; }
+  header h1 { font-size:16px; margin:0; } header span { color:var(--muted); }
+  main { display:grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 50px); }
+  nav { border-right:1px solid var(--line); overflow:auto; padding:8px; }
+  nav label { display:flex; gap:6px; padding:6px; border-radius:6px; cursor:pointer;
+              align-items:flex-start; }
+  nav label:hover { background:var(--card); }
+  nav small { color:var(--muted); display:block; }
+  #panes { display:grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap:12px;
+           padding:12px; align-content:start; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .card h2 { font-size:15px; margin:0 0 6px; word-break:break-all; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left;
+           vertical-align:top; }
+  .pass{color:var(--pass);font-weight:600} .fail{color:var(--fail);font-weight:600}
+  .suspect{color:var(--suspect);font-weight:600} .not_applicable{color:var(--na)}
+  .verdict { font-size:16px; font-weight:700; }
+  .muted { color:var(--muted); }
+  .replay { max-height: 320px; overflow:auto; font:12px/1.4 ui-monospace, monospace;
+            white-space:pre-wrap; border-top:1px solid var(--line); margin-top:8px; padding-top:6px; }
+  button { font:inherit; padding:3px 10px; border-radius:6px; border:1px solid var(--line);
+           background:var(--bg); color:var(--fg); cursor:pointer; }
+</style>
+</head>
+<body>
+<header><h1>Validity dashboard</h1><span>read-only view of run ledgers; tick two runs to
+compare them side by side</span></header>
+<main>
+  <nav id="runs"><p class="muted">Loading runs...</p></nav>
+  <section id="panes"><p class="muted">Select a run.</p></section>
+</main>
+<script>
+const selected = [];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = v => (v === null || v === undefined) ? "n/a" : (typeof v === "number" ? v.toFixed(4) : esc(v));
+
+async function loadRuns() {
+  const runs = await (await fetch("api/runs")).json();
+  const nav = document.getElementById("runs");
+  if (!runs.length) { nav.innerHTML = '<p class="muted">No runs found under AMLAB_RUNS_DIR.</p>'; return; }
+  nav.innerHTML = runs.map(r => `<label><input type="checkbox" value="${r.key}">
+    <span>${esc(r.name)}<small>${esc(r.config_id ?? "")} · ${esc(r.verdict ?? "no scorecard")}</small></span></label>`).join("");
+  nav.querySelectorAll("input").forEach(cb => cb.addEventListener("change", () => {
+    if (cb.checked) { selected.push(cb.value); if (selected.length > 2) {
+      const drop = selected.shift(); nav.querySelector(`input[value="${drop}"]`).checked = false; } }
+    else selected.splice(selected.indexOf(cb.value), 1);
+    render();
+  }));
+}
+
+async function render() {
+  const panes = document.getElementById("panes");
+  if (!selected.length) { panes.innerHTML = '<p class="muted">Select a run.</p>'; return; }
+  const runs = await Promise.all(selected.map(k => fetch(`api/runs/${k}`).then(r => r.json())));
+  panes.innerHTML = runs.map((r, i) => pane(r, i)).join("");
+  runs.forEach((r, i) => wireReplay(r, i));
+}
+
+function pane(r, i) {
+  const s = r.scorecard;
+  let body = `<p class="muted">ledger chain: ${esc(r.chain)}</p>`;
+  if (s) {
+    const v = s.verdict || {};
+    body += `<p class="verdict">${esc(v.label)}</p>
+      <p>${esc(s.config_id)} · seed ${esc(s.seed)} · claimed ${fmt(s.claimed_score)} ·
+      lockbox ${fmt(s.lockbox_score)}</p>
+      <ul>${(v.reasons || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    if ((s.gates || []).length) body += `<table><tr><th>Gate</th><th>Status</th><th>Summary</th></tr>
+      ${s.gates.map(g => `<tr><td>${g.gate}</td><td class="${g.status}">${esc(g.status)}</td>
+      <td>${esc(g.summary)}${(g.warnings||[]).map(w => `<br><span class="muted">${esc(w)}</span>`).join("")}</td></tr>`).join("")}</table>`;
+    const concerns = (s.experiments || []).flatMap(e => (e.critic || []).flatMap(c => (c.concerns || []).map(x => `${e.experiment_id}: ${x}`)));
+    if (concerns.length) body += `<h3>Critic concerns</h3><ul>${concerns.map(c => `<li>${esc(c)}</li>`).join("")}</ul>`;
+  }
+  body += `<p><button id="play${i}">Replay ledger</button> <span class="muted" id="pos${i}"></span></p>
+    <div class="replay" id="replay${i}"></div>`;
+  return `<div class="card"><h2>${esc(r.name)}</h2>${body}</div>`;
+}
+
+function describe(e) {
+  const p = e.payload || {};
+  switch (e.kind) {
+    case "decision": return `Experimenter: ${p.action}${p.experiment_id ? " " + p.experiment_id : ""} - ${p.rationale || ""}`;
+    case "experiment": return `${p.experiment_id}: ${p.status}, score ${fmt(p.cv?.mean ?? p.claimed_score)}`;
+    case "submission": return `submission ${p.experiment_id}: ${p.outcome}`;
+    case "critic_review": return `Critic round ${p.round}: ${p.review?.decision} ${(p.review?.concerns||[]).join("; ")}`;
+    case "verification": return `verification ${p.result?.request?.kind}: ${p.result?.summary}`;
+    case "llm_call": return `LLM call (${p.role}, ${p.model}): ${p.input_tokens}+${p.output_tokens} tokens`;
+    case "verdict": return `VERDICT: ${p.label}`;
+    case "lockbox": return `lockbox (one shot): ${fmt(p?.score)}`;
+    default: return e.kind;
+  }
+}
+
+function wireReplay(r, i) {
+  const btn = document.getElementById(`play${i}`), box = document.getElementById(`replay${i}`),
+        pos = document.getElementById(`pos${i}`);
+  let n = 0, timer = null;
+  btn.onclick = () => {
+    if (timer) { clearInterval(timer); timer = null; btn.textContent = "Resume"; return; }
+    if (n >= r.entries.length) { n = 0; box.textContent = ""; }
+    btn.textContent = "Pause";
+    timer = setInterval(() => {
+      if (n >= r.entries.length) { clearInterval(timer); timer = null; btn.textContent = "Replay ledger"; return; }
+      const e = r.entries[n++];
+      box.textContent += `[${e.seq}] ${describe(e)}\n`; box.scrollTop = box.scrollHeight;
+      pos.textContent = `${n}/${r.entries.length}`;
+    }, 250);
+  };
+}
+loadRuns();
+</script>
+</body>
+</html>

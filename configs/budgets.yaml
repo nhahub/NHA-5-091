@@ -1,0 +1,10 @@
+# Per-run caps (project.md 1.9). Critic tokens have their own cap so adding the Critic
+# does not shrink the Experimenter's budget.
+max_experiments: 8
+wall_time_s: 1200
+experimenter_tokens: 400000
+critic_tokens: 150000
+critic_max_verification_requests: 2
+n_folds: 5
+lockbox_fraction: 0.2
+max_parallel_folds: 2

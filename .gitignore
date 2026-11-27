@@ -34,3 +34,6 @@ ledgers/
 Thumbs.db
 .idea/
 .vscode/
+
+# Benchmark instances (contain oracle sets)
+benchmark-instances/

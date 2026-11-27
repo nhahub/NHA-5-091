@@ -1,0 +1,26 @@
+# LLM backbone. One pinned backbone is used for both agents unless a role block overrides it.
+# Switch provider or model here (or with AMLAB_LLM_* variables in .env) without touching code.
+# API keys are never written here: `api_key_env` names the variable that holds the key.
+#
+# Note for Anthropic models: current Claude models reject sampling parameters
+# (temperature / top_p), so leave `temperature` unset and control depth with `effort`.
+default:
+  provider: anthropic
+  model: claude-opus-5-5
+  effort: medium
+  max_tokens: 8000
+  api_key_env: ANTHROPIC_API_KEY
+  timeout_s: 300
+  max_retries: 2
+
+# Role blocks may override any field, e.g. a different model for the Critic.
+experimenter: {}
+critic: {}
+
+# Example alternative (OpenAI-compatible server such as OpenAI, Ollama or vLLM):
+# default:
+#   provider: openai_compatible
+#   model: gpt-4.1
+#   base_url: https://api.openai.com/v1
+#   api_key_env: OPENAI_API_KEY
+#   temperature: 0.2

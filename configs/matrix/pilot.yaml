@@ -1,0 +1,18 @@
+# Week-2 pilot on development instances: measure cost per run and calibrate thresholds.
+# Build the instances first:
+#   amlab build-instances data/manifests/dev/*.yaml --out benchmark-instances/dev
+name: pilot
+instances_root: benchmark-instances/dev
+configs: [C2, C3, C4, C5]
+baselines: [C0, C0g]
+seeds: [0]
+workers: 2
+sandbox_backend: docker
+output_dir: runs/matrix
+budgets: {max_experiments: 8, wall_time_s: 1200}
+# Pinned backbone: environment overrides are ignored for matrix runs.
+llm:
+  experimenter: {provider: anthropic, model: claude-opus-5-5, effort: medium,
+                 max_tokens: 8000, api_key_env: ANTHROPIC_API_KEY}
+  critic: {provider: anthropic, model: claude-opus-5-5, effort: medium,
+           max_tokens: 8000, api_key_env: ANTHROPIC_API_KEY}

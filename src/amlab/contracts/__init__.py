@@ -1,0 +1,51 @@
+"""Shared schemas. Every component imports its data types from here."""
+
+from amlab.contracts.goal import (
+    DEFAULT_ALLOWED_LIBRARIES,
+    LOWER_IS_BETTER,
+    Constraints,
+    GoalContract,
+    MetricName,
+    TaskType,
+)
+from amlab.contracts.records import (
+    AuditReport,
+    ColumnProfile,
+    CriticReview,
+    CVResult,
+    ExperimenterDecision,
+    ExperimentSpec,
+    FoldScore,
+    GateResult,
+    GateStatus,
+    SubmissionMode,
+    Verdict,
+    VerdictLabel,
+    VerificationKind,
+    VerificationRequest,
+    VerificationResult,
+)
+
+__all__ = [
+    "DEFAULT_ALLOWED_LIBRARIES",
+    "LOWER_IS_BETTER",
+    "AuditReport",
+    "CVResult",
+    "ColumnProfile",
+    "Constraints",
+    "CriticReview",
+    "ExperimentSpec",
+    "ExperimenterDecision",
+    "FoldScore",
+    "GateResult",
+    "GateStatus",
+    "GoalContract",
+    "MetricName",
+    "SubmissionMode",
+    "TaskType",
+    "Verdict",
+    "VerdictLabel",
+    "VerificationKind",
+    "VerificationRequest",
+    "VerificationResult",
+]

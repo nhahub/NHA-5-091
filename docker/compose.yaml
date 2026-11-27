@@ -1,0 +1,19 @@
+services:
+  sandbox-image:
+    build:
+      context: ..
+      dockerfile: docker/sandbox.Dockerfile
+    image: amlab-sandbox:0.1.0
+    command: ["python", "-c", "print('sandbox image built')"]
+
+  dashboard:
+    build:
+      context: ..
+      dockerfile: docker/dev.Dockerfile
+    command: ["uvicorn", "apps.dashboard.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      AMLAB_RUNS_DIR: /app/runs
+    volumes:
+      - ../runs:/app/runs:ro
+    ports:
+      - "127.0.0.1:8000:8000"
