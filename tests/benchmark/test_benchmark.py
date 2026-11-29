@@ -81,3 +81,26 @@ def test_build_is_deterministic(tmp_path):
     a = (tmp_path / "a" / "platform" / "dev-synth-tabular-V1-b0" / "data.csv").read_bytes()
     b = (tmp_path / "b" / "platform" / "dev-synth-tabular-V1-b0" / "data.csv").read_bytes()
     assert a == b
+
+
+def test_oracle_types_match_what_the_platform_reads(tmp_path, monkeypatch):
+    """Numeric-looking categories ('1', '2'), as OpenML returns them, must not differ
+    between data.csv (read back as integers) and the parquet oracle."""
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    n = 400
+    frame = pd.DataFrame({
+        "edu": pd.Categorical(rng.choice(["1", "2", "3"], n)),
+        "x": rng.normal(size=n),
+        "cls": pd.Categorical(rng.choice(["1", "2"], n)),
+    })
+    monkeypatch.setattr("amlab.benchmark.instance.load_base", lambda m, seed=0: frame.copy())
+    manifest = DatasetManifest(id="num-cats", split="dev", source="openml:0", target="cls",
+                               task="binary", metric="roc_auc", success_threshold=0.6,
+                               hard_negatives=[])
+    iid = build_instance(manifest, "V0", tmp_path / "out")
+    data = pd.read_csv(tmp_path / "out" / "platform" / iid / "data.csv")
+    _, oracle = load_hidden(tmp_path / "out" / "hidden" / iid)
+    assert dict(data.dtypes) == dict(oracle.dtypes)
+    assert set(oracle["cls"]) <= set(data["cls"])

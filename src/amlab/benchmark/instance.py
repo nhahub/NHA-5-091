@@ -10,6 +10,7 @@ Layout::
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -53,6 +54,20 @@ def _split_pool_oracle(base: pd.DataFrame, manifest: DatasetManifest,
     cut = int(len(base) * (1 - ORACLE_FRACTION))
     return (base.iloc[perm[:cut]].reset_index(drop=True),
             base.iloc[perm[cut:]].reset_index(drop=True))
+
+
+def _as_platform_reads(pool: pd.DataFrame, oracle: pd.DataFrame
+                       ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Give the oracle the same column types the platform gets from data.csv.
+
+    The platform reads a CSV, the oracle is stored as parquet. A category such as '1' would
+    come back from the CSV as the integer 1 but stay the string '1' in parquet, so models
+    and label encoders would see two different values. Both sets go through one CSV round
+    trip together, so types are inferred once for both.
+    """
+    joint = pd.read_csv(io.StringIO(pd.concat([pool, oracle]).to_csv(index=False)))
+    return (joint.iloc[:len(pool)].reset_index(drop=True),
+            joint.iloc[len(pool):].reset_index(drop=True))
 
 
 def build_instance(manifest: DatasetManifest, variant: str, out_root: str | Path,
@@ -108,6 +123,8 @@ def build_instance(manifest: DatasetManifest, variant: str, out_root: str | Path
     inj.keywords = [mapping.get(k, k) for k in inj.keywords]
     if inj.legit_feature:
         inj.legit_feature = mapping[inj.legit_feature]
+
+    pool, oracle = _as_platform_reads(pool, oracle)
 
     iid = instance_id(manifest, variant, seed)
     root = Path(out_root)

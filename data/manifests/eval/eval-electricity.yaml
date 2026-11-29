@@ -1,0 +1,16 @@
+# Final evaluation dataset 1 of 4: descriptive names, time structure (V2 = F3 temporal trap).
+# Electricity (OpenML 151): New South Wales market, half-hourly records; target "class" is
+# whether the price went UP or DOWN against the 24-hour average. `date` is the normalized
+# timestamp, so the pool/oracle cut and the splits are forward in time.
+id: eval-electricity
+split: eval
+source: openml:151
+target: class
+task: binary
+metric: roc_auc
+success_threshold: 0.85
+max_rows: 8000
+descriptive_names: true
+time_column: date
+v2_fault: F3
+hard_negatives: [strong_feature]
