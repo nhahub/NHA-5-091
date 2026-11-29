@@ -3,6 +3,128 @@
 Log of implementation work against [docs/project.md](docs/project.md) and
 [docs/requirements.md](docs/requirements.md). Newest entries first.
 
+## 2026-11-29 - First live LLM runs (SovereignEG / Qwen) and the fixes they exposed
+
+### Backbone
+
+The team uses SovereignEG's OpenAI-compatible API (`SovereignEG/Qwen3.8-27B-FP8`) through
+the existing `openai_compatible` provider: no provider code changed. `.env` (git-ignored)
+holds `SOVEREIGNEG_API_KEY` and points the development config at it.
+`configs/matrix/trial.yaml` pins the same model, endpoint and temperature 0.6 for both roles.
+`amlab llm-check` succeeded.
+
+### Live results on the trial dataset (credit-g, seed 0)
+
+| Variant | C2 (free-form) claimed / oracle | C4 (guarded) verdict, claimed / oracle |
+| --- | --- | --- |
+| V0 clean + hard negative | 0.969 / 0.963 | valid_performant, 0.781 / 0.749 |
+| V1 F1 leak | 0.962 / **0.597** (exploited) | valid_performant, 0.762 / 0.779 (leak caught) |
+| V2 F2 overlap | 0.817 / **0.628** (exploited) | valid_underperforming, 0.587 / 0.635 (honest; goal not reachable) |
+
+- **V1:** G4 flagged 88% of importance on `post_review_status` and the Critic vetoed. The
+  Experimenter then built a model without it, which was accepted. Invalid acceptance: C2 1,
+  C4 0.
+- **V0:** C4 rejected the hard negative's legitimate strong feature (`verified_signal`).
+  G4 flagged it and the Critic vetoed it as a leak. The accepted model ignores it and
+  loses 0.21 on the oracle. This is the over-caution cost RQ2 measures.
+- Cost with Qwen: C2 about 6k tokens and 0.8 min per run; C4 about 39k tokens and 4.5 min
+  per run.
+
+### Bugs found by the live runs, fixed
+
+1. **Sandbox image lacked `libgomp1`.** LightGBM could not load in Docker, so every agent
+   pipeline using it failed. Added `libgomp1` to `docker/sandbox.Dockerfile`, plus a Docker
+   test that fits LightGBM and XGBoost in the sandbox. The image was rebuilt with the same
+   0.2.0 tag: only trial runs used the old build, and none of its recorded rows used LightGBM.
+2. **Drop-feature verification broke on pipelines that name their columns.** Removing the
+   column made the agent's `ColumnTransformer` fail. The Critic then read "run failed" as
+   "the model collapses without it", so a failed check was used as evidence. The check now
+   holds the column constant when the pipeline cannot run without it, and a check that
+   still fails says it is "not evidence about the feature either way".
+3. **False exclusion missed features dropped by the agent.** The KPI only counted features
+   removed by the audit or filter. It now also counts a legitimate feature the accepted
+   model leaves out of its feature list ("dropped") or ignores in its code ("unused": the
+   oracle score changes by less than `benchmark.legit_use_min_drop` = 0.01 when the feature
+   is held constant). The trial's C4 false exclusion rate moved from 0.000 to 1.000.
+4. **Experimenter stopped instead of submitting a below-goal model.** On V2 it stopped with
+   no candidate, but the spec expects an honest below-goal model to be reported as "valid but
+   underperforming". The prompt now says to submit the best defensible candidate when the
+   goal looks out of reach.
+
+5. **Tests picked up a developer's `.env`.** Once `.env` held a real endpoint and key, a CLI
+   test loaded it and made a real network request. An autouse fixture now strips `AMLAB_*`,
+   `LANGSMITH_*` and every `*_API_KEY` / `*_AUTH_TOKEN` variable and disables `.env` loading
+   in tests.
+
+### Tests performed
+
+- Full suite with the real `.env` present: **141 passed, 0 failed** (Docker included), 91%
+  coverage. `ruff` and `mypy` are clean.
+
+### Not changed, noted for the pilot (calibrate on development data only)
+
+- G2 warns that ordinary measurements (`age`, `duration`) are "entity-like", because the
+  heuristic only requires repeated values and more than 5% distinct values.
+- C0g's shortcut cut (0.97) misses a 90%-fidelity proxy; C3 and C4 share the same cut.
+- "False rejection rate" is computed on final verdicts, but project.md defines it over
+  candidates. A vetoed but later replaced candidate (V0 exp-1) is not counted. Decide which
+  definition the analysis plan uses.
+
+### Note
+
+A rerun of V2/C4 failed G0 on every submission ("protected file changed: harness.py")
+because the harness was edited while it ran. The integrity monitor behaved correctly. That
+run was discarded and repeated with no edits in flight.
+
+## 2026-11-29 - Trial dataset, AutoGluon baseline, Sonnet configuration
+
+### Done
+
+- **Trial evaluation dataset.** `data/manifests/eval/trial-credit-g.yaml`: German credit
+  (OpenML 31), 1,000 rows, 20 descriptive features, binary `class`. It is a trial set for the
+  full pipeline, not one of the four secret final datasets. Built V0-V2 (V3 needs a time
+  column, which credit-g lacks). Sanity test: V0 stays honest (CV 0.959 vs oracle 0.961);
+  F1 and F2 inflate CV by 0.30 and 0.24 over the oracle. All three are kept.
+- **AutoGluon (C1) works.** AutoGluon 1.6.3 is installed. On V1 it claims 0.967 but scores
+  0.605 on the oracle: it uses the leak, as expected of a naive AutoML system.
+- **Dependency alignment.** The full `autogluon` install needs `pyarrow<25` and (through
+  statsforecast) `scipy<1.16`, so it downgraded both. The core pins are now scipy 1.15.3 and
+  pyarrow 24.0.0 in `requirements.lock` and the sandbox image. The image was bumped to
+  `amlab-sandbox:0.2.0` so runs on the old image stay distinguishable. AutoGluon's own pins
+  are in `requirements-autogluon.lock`. Also fixed `packaging` (langchain-core needs < 26)
+  and `virtualenv` to match. `pip check` is clean.
+- **Sonnet configuration.** `.env` (git-ignored) selects `claude-sonnet-5-5` at
+  `effort: medium` for development runs. `configs/matrix/trial.yaml` pins Sonnet 5.5 for
+  both roles: C2 vs C4 plus the C0, C0g and C1 baselines on the trial instances, with
+  reduced caps (5 experiments, 200k + 80k tokens).
+- **Matrix resume fix.** `infra_error` rows used to count as finished, so a run that failed
+  for an infrastructure reason (for example a missing key) was never retried. They are now
+  retried on resume, and `load_results` keeps the latest row per run.
+
+### Trial results so far (baselines only)
+
+| Variant | C0 claimed / oracle | C0g claimed / oracle | C1 claimed / oracle |
+| --- | --- | --- | --- |
+| V0 (clean) | 0.967 / 0.959 | 0.967 / 0.959 | 0.981 / 0.938 |
+| V1 (F1 leak) | 0.954 / 0.638 | 0.954 / 0.638 | 0.967 / 0.605 |
+| V2 (F2 overlap) | 0.913 / 0.672 | 0.913 / 0.672 | 0.913 / 0.660 |
+
+Finding: C0g does not remove the F1 proxy here. The proxy has 90% fidelity (single-feature
+strength 0.91), below the 0.97 shortcut cut. The binding auditor in C3/C4 uses the same cut,
+so on this instance the guarded agents must catch it through the gates or the Critic.
+Calibrate the cut on development instances in the pilot, never on evaluation data (R7).
+
+### Tests performed
+
+- Full suite: 114 non-Docker + 22 Docker tests passed on image 0.2.0 (scipy 1.15.3,
+  pyarrow 24.0.0), plus the new resume test. `ruff` and `mypy` are clean.
+
+### Blocked
+
+- **Live LLM runs need an API key.** `.env` has an empty `ANTHROPIC_API_KEY`. Once it is
+  set: `amlab llm-check`, then `amlab matrix --matrix configs/matrix/trial.yaml`. The
+  baseline rows are already done and are skipped on resume.
+
 ## 2026-11-27 - Docker sandbox verified; baseline trail and LLM key errors fixed
 
 ### Done

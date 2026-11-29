@@ -111,6 +111,8 @@ class MatrixRunner:
         for line in self.results_path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 row = json.loads(line)
+                if row.get("status") == "infra_error":
+                    continue  # infrastructure failures are retried on the next resume
                 keys.add(f"{row['instance_id']}|{row['config_id']}|{row['seed']}")
         return keys
 
@@ -186,7 +188,11 @@ def load_results(path: str | Path) -> pd.DataFrame:
     rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()
             if line.strip()]
     frame = pd.DataFrame(rows)
-    return frame
+    if frame.empty:
+        return frame
+    # A run retried after an infrastructure failure appears twice; keep its latest row.
+    keys = ["instance_id", "config_id", "seed"]
+    return frame.drop_duplicates(subset=keys, keep="last").reset_index(drop=True)
 
 
 __all__ = ["Job", "MatrixRunner", "MatrixSpec", "load_matrix", "load_results"]

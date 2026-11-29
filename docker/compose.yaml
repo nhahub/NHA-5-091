@@ -3,7 +3,7 @@ services:
     build:
       context: ..
       dockerfile: docker/sandbox.Dockerfile
-    image: amlab-sandbox:0.1.0
+    image: amlab-sandbox:0.2.0
     command: ["python", "-c", "print('sandbox image built')"]
 
   dashboard:

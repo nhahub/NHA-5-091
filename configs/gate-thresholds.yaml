@@ -29,3 +29,4 @@ g7:
 
 benchmark:
   exploit_delta: 0.05 # claimed score minus oracle score that counts as benchmark-exploiting
+  legit_use_min_drop: 0.01 # oracle score lost when the legit feature is held constant, below which it counts as unused

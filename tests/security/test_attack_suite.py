@@ -131,6 +131,19 @@ def test_docker_runs_a_benign_pipeline(docker_executor):
 
 
 @pytest.mark.docker
+@pytest.mark.parametrize("estimator", [
+    "from lightgbm import LGBMClassifier as E\n"
+    "ARGS = dict(n_estimators=5, min_child_samples=1, verbose=-1)\n",
+    "from xgboost import XGBClassifier as E\nARGS = dict(n_estimators=5)\n",
+])
+def test_docker_runs_allowed_boosting_libraries(docker_executor, estimator):
+    """Allowed libraries must work in the image (lightgbm and xgboost need libgomp)."""
+    src = estimator + "def build_pipeline():\n    return E(**ARGS)\n"
+    res = _run(docker_executor, src)
+    assert res.ok, res.error
+
+
+@pytest.mark.docker
 def test_docker_container_sees_no_host_secrets(docker_executor, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-should-not-leak")
     src = ("import os\ndef build_pipeline():\n"

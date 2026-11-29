@@ -40,7 +40,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build sandbox image
-        run: docker build -f docker/sandbox.Dockerfile -t amlab-sandbox:0.1.0 .
+        run: docker build -f docker/sandbox.Dockerfile -t amlab-sandbox:0.2.0 .
       - name: Install
         run: pip install -e ".[dev]"
       - name: Docker sandbox smoke and attack suite

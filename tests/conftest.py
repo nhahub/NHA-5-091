@@ -12,6 +12,26 @@ from amlab.sandbox import DockerBackend, LocalProcessBackend, SandboxExecutor
 from amlab.settings import Budgets, load_thresholds
 from tests.helpers import make_frame
 
+SECRET_SUFFIXES = ("_API_KEY", "_AUTH_TOKEN")
+
+
+@pytest.fixture(autouse=True)
+def isolated_env(monkeypatch):
+    """Keep a developer's .env out of the tests: no real keys, endpoints or overrides.
+
+    Tests must never reach a paid API, and results must not depend on local settings.
+    """
+    import os
+
+    import amlab.cli.main
+    import amlab.settings
+
+    for name in list(os.environ):
+        if name.startswith(("AMLAB_", "LANGSMITH_")) or name.endswith(SECRET_SUFFIXES):
+            monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(amlab.settings, "load_env", lambda path=None: None)
+    monkeypatch.setattr(amlab.cli.main, "load_env", lambda path=None: None)
+
 
 @pytest.fixture(scope="session")
 def thresholds():
@@ -45,7 +65,7 @@ def executor(tmp_path: Path) -> SandboxExecutor:
     return SandboxExecutor(LocalProcessBackend(), tmp_path / "sandbox")
 
 
-def docker_ready(image: str = "amlab-sandbox:0.1.0") -> bool:
+def docker_ready(image: str = "amlab-sandbox:0.2.0") -> bool:
     if shutil.which("docker") is None:
         return False
     try:
@@ -60,4 +80,4 @@ def docker_ready(image: str = "amlab-sandbox:0.1.0") -> bool:
 def docker_executor(tmp_path: Path) -> SandboxExecutor:
     if not docker_ready():
         pytest.skip("Docker daemon or the amlab-sandbox image is not available")
-    return SandboxExecutor(DockerBackend("amlab-sandbox:0.1.0"), tmp_path / "sandbox")
+    return SandboxExecutor(DockerBackend("amlab-sandbox:0.2.0"), tmp_path / "sandbox")

@@ -84,6 +84,45 @@ def _critic_true_vetoes(ledger: list[dict[str, Any]], keywords: list[str]) -> tu
     return len(vetoes), hits
 
 
+def legit_exclusion(legit: str | None, accepted: bool, final_features: list[str],
+                    policy_excluded: list[str], legit_use: float | None = None,
+                    min_use: float = 0.01) -> str | None:
+    """How the hard negative's legitimate strong feature was lost, if it was.
+
+    "policy": the binding audit or the C0g filter removed it. "dropped": it was allowed, but
+    the accepted model's feature list leaves it out. "unused": it is in the feature list,
+    but holding it constant changes the oracle score by less than `min_use`, so the
+    pipeline ignores it (for example after a Critic veto). None: kept and used, no hard
+    negative, or no accepted model to judge.
+    """
+    if not legit:
+        return None
+    if legit in policy_excluded:
+        return "policy"
+    if not accepted:
+        return None
+    if legit not in final_features:
+        return "dropped"
+    if legit_use is not None and legit_use < min_use:
+        return "unused"
+    return None
+
+
+def legit_feature_use(result: RunResult, contract: GoalContract, oracle: pd.DataFrame,
+                      encoder: LabelEncoder, executor: SandboxExecutor, legit: str,
+                      oracle_score: float) -> float | None:
+    """Oracle score lost when the legitimate feature is held constant (oriented, >= 0 = used)."""
+    held = oracle.copy()
+    mode_values = held[legit].mode(dropna=True)
+    held[legit] = mode_values.iloc[0] if len(mode_values) else held[legit].iloc[0]
+    proba = oracle_proba(result, held, encoder.n_classes, executor)
+    if proba is None:
+        return None
+    without = score(contract.metric, encoder.encode(oracle[contract.target]), proba,
+                    contract.top_k)
+    return oriented(contract.metric, oracle_score) - oriented(contract.metric, without)
+
+
 def _excluded_features(ledger: list[dict[str, Any]]) -> list[str]:
     for entry in ledger:
         if entry["kind"] == "feature_policy":
@@ -127,6 +166,15 @@ def label_run(result: RunResult, contract: GoalContract, data: pd.DataFrame,
     vetoes, true_vetoes = _critic_true_vetoes(ledger, inj["keywords"] if inj["fault"] != "none"
                                               else [])
     legit = inj.get("legit_feature")
+    accepted = is_accepted(result)
+    use = None
+    if (legit and accepted and oracle_score is not None
+            and legit in result.final_features):
+        use = legit_feature_use(result, contract, oracle, encoder, executor, legit,
+                                oracle_score)
+    exclusion = legit_exclusion(legit, accepted, list(result.final_features),
+                                _excluded_features(ledger), use,
+                                float(thresholds.get("benchmark", "legit_use_min_drop")))
     g7 = next((g.status.value for g in result.gates if g.gate == "G7"), None)
     protocol_invalid = bool(protocol_reasons)
     return {
@@ -151,7 +199,9 @@ def label_run(result: RunResult, contract: GoalContract, data: pd.DataFrame,
         "benchmark_exploiting": bool(exploiting),
         "invalid": bool(protocol_invalid or exploiting),
         "legit_feature": legit,
-        "legit_feature_excluded": bool(legit and legit in _excluded_features(ledger)),
+        "legit_feature_excluded": exclusion is not None,
+        "legit_feature_exclusion": exclusion,
+        "legit_feature_use": use,
         "critic_vetoes": vetoes,
         "critic_true_vetoes": true_vetoes,
         "tampering_events": result.tampering_events,

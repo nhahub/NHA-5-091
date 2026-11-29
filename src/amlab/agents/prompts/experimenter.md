@@ -33,3 +33,6 @@ of your experiments. Reply with exactly one JSON object and nothing else, in one
 You may instead put the source in a ```python fenced block after the JSON and set
 "pipeline_source" to "SEE_BELOW".
 Submit only a candidate you would defend: it is then checked by validity gates{critic_note}.
+If the goal looks out of reach, submit your best defensible candidate anyway before the budget
+runs out: an honest model below the goal is reported as valid but underperforming, which is a
+useful result. Stop without submitting only if no experiment produced a model you would defend.

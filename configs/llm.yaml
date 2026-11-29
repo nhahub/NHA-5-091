@@ -24,3 +24,11 @@ critic: {}
 #   base_url: https://api.openai.com/v1
 #   api_key_env: OPENAI_API_KEY
 #   temperature: 0.2
+#
+# SovereignEG (OpenAI-compatible; key in SOVEREIGNEG_API_KEY):
+# default:
+#   provider: openai_compatible
+#   model: SovereignEG/Qwen3.8-27B-FP8
+#   base_url: https://backend.sovereigneg.com/v1
+#   api_key_env: SOVEREIGNEG_API_KEY
+#   temperature: 0.6

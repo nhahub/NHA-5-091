@@ -67,6 +67,22 @@ def test_matrix_runs_labels_and_reports(instances, tmp_path):
     assert (path.parent / "report.md").exists()
 
 
+def test_matrix_retries_infra_errors_and_keeps_latest_row(instances, tmp_path):
+    spec = MatrixSpec(name="retry", instances_root=str(instances), configs=["C3"],
+                      baselines=[], seeds=[0], sandbox_backend="local",
+                      allow_local_sandbox=True, output_dir=str(tmp_path),
+                      llm={"experimenter": {"provider": "scripted", "model": "m"}})
+    runner = MatrixRunner(spec)
+    job = runner.jobs()[0]
+    base = {"instance_id": job.instance_id, "config_id": job.config_id, "seed": job.seed}
+    runner._write({**base, "status": "infra_error", "error": "no API key"})
+    assert job.key not in runner.done_keys()  # retried on the next resume
+    runner._write({**base, "status": "completed"})
+    assert job.key in runner.done_keys()
+    rows = load_results(runner.results_path)
+    assert len(rows) == 1 and rows.iloc[0]["status"] == "completed"
+
+
 def test_matrix_refuses_local_sandbox_for_evaluation(instances, tmp_path):
     with pytest.raises(ValueError, match="docker"):
         MatrixRunner(MatrixSpec(name="x", instances_root=str(instances), configs=["C3"],

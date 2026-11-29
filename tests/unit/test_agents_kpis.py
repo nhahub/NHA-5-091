@@ -115,3 +115,15 @@ def test_kpis_and_report():
     assert k["paired"]["C3-C2"]["estimate"] < 0
     text = render_report(k)
     assert "Invalid acceptance rate (primary)" in text and "C3-C2" in text
+
+
+def test_legit_feature_exclusion_counts_every_route():
+    from amlab.benchmark.labels import legit_exclusion
+
+    assert legit_exclusion(None, True, ["a"], []) is None
+    assert legit_exclusion("s", True, ["a"], ["s"]) == "policy"      # audit or filter
+    assert legit_exclusion("s", True, ["a"], []) == "dropped"        # e.g. after a Critic veto
+    assert legit_exclusion("s", True, ["a", "s"], []) is None        # kept
+    assert legit_exclusion("s", False, [], []) is None               # nothing accepted to judge
+    assert legit_exclusion("s", True, ["a", "s"], [], 0.002) == "unused"  # ignored in code
+    assert legit_exclusion("s", True, ["a", "s"], [], 0.2) is None

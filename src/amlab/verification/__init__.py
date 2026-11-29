@@ -49,7 +49,13 @@ class VerificationRunner:
                 raise ValueError(f"'{req.column}' is not used by this candidate")
             cv = h.cross_validate(source, mode, [f for f in features if f != req.column],
                                   label=label)
-            return self._compare(req, baseline, cv, f"without '{req.column}'")
+            if cv.ok:
+                return self._compare(req, baseline, cv, f"without '{req.column}'")
+            # The pipeline names the column, so it cannot run without it: hold the column
+            # constant instead, which removes its information but keeps the schema.
+            cv = h.cross_validate(source, mode, features, constant_features=[req.column],
+                                  label=label)
+            return self._compare(req, baseline, cv, f"with '{req.column}' held constant")
         if req.kind == "group_split":
             groups = pd.factorize(h.selection[req.column].astype("string").fillna("<NA>"))[0]
             folds = grouped_folds(h.y, groups, self.n_folds, self.seed)
@@ -76,8 +82,12 @@ class VerificationRunner:
     def _compare(req: VerificationRequest, baseline: CVResult, cv: CVResult,
                  what: str) -> VerificationResult:
         if not cv.ok or cv.mean is None or baseline.mean is None:
-            return VerificationResult(request=req, ok=False, summary=f"{what}: run failed",
-                                      baseline_score=baseline.mean, details={"errors": cv.errors})
+            first = cv.errors[0] if cv.errors else "unknown error"
+            return VerificationResult(
+                request=req, ok=False,
+                summary=(f"{what}: could not be run ({first}). This is a failure of the check, "
+                         "not evidence about the feature either way."),
+                baseline_score=baseline.mean, details={"errors": cv.errors})
         delta = cv.mean - baseline.mean
         return VerificationResult(
             request=req, ok=True, summary=f"{what}: {cv.mean:.4f} vs {baseline.mean:.4f} "

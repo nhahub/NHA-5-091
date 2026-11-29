@@ -211,7 +211,7 @@ class DockerBackend(Backend):
 
 def make_backend(name: str, image: str | None = None) -> Backend:
     if name == "docker":
-        return DockerBackend(image or os.environ.get("AMLAB_SANDBOX_IMAGE", "amlab-sandbox:0.1.0"))
+        return DockerBackend(image or os.environ.get("AMLAB_SANDBOX_IMAGE", "amlab-sandbox:0.2.0"))
     if name == "local":
         return LocalProcessBackend()
     raise ValueError(f"unknown sandbox backend '{name}' (use docker or local)")

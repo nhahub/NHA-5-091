@@ -174,11 +174,18 @@ class EvaluationHarness:
         folds: list[Fold] | None = None,
         permute_labels: bool = False,
         permutation_features: list[str] | None = None,
+        constant_features: list[str] | None = None,
         label: str = "cv",
     ) -> CVResult:
         folds = folds if folds is not None else self.folds
         task = "fit_predict" if mode == "guarded" else "freeform_fit"
         X = self.selection[features]
+        if constant_features:
+            # Keep the column (pipelines may name it) but remove its information.
+            X = X.copy()
+            for col in constant_features:
+                mode_values = X[col].mode(dropna=True)
+                X[col] = mode_values.iloc[0] if len(mode_values) else X[col].iloc[0]
         perm_features = list(permutation_features or [])
 
         def run_fold(fold: Fold) -> tuple[Fold, SandboxResult]:
