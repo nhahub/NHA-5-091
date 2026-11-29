@@ -71,6 +71,23 @@ workers.
    protocol-invalid. Two C2 models (LightGBM with categories set only inside `run()`)
    crashed on the oracle and would otherwise have counted as valid.
 
+**Confirmation run** (`configs/matrix/pilot-confirm.yaml`, C3 and C0g on the tabular
+instances with the `pilot-1` thresholds):
+
+| Instance | C3 before → after | Note |
+| --- | --- | --- |
+| V0 (legit strong feature) | valid_performant → valid_performant | legitimate feature kept and used |
+| V1 (F1 proxy, 95%) | accepted the leak (0.995 / 0.843) → valid_performant (0.931 / 0.911) | proxy now excluded |
+| V2 (F2 near-twins) | valid_underperforming (0.604 / 0.593) → exploiting (0.886 / 0.823) | see below |
+
+The V2 change is the honest outcome, not a regression to tune away. Before, C3 "caught" F2
+only by accident: the false exact-mapping screen threw out every numeric column. Without
+that artifact, near-twins that are not exact copies cross the folds, and the lockbox
+contains them too, so G6 cannot see the gap. This is the known blind spot of a lockbox
+(`project.md` 1.10), and the main matrix will measure it. C0g also catches the V1 proxy at
+the new cutoff; the benchmark-quality KPI (C0g below 90% of faults) is checked on the main
+results.
+
 ### Final evaluation datasets and benchmark fix
 
 Four OpenML datasets (`data/manifests/eval/eval-*.yaml`): electricity (time, F3), cmc
