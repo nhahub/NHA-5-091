@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from amlab.baselines import BASELINES, BaselineUnavailable, run_baseline
 from amlab.benchmark.labels import label_run
-from amlab.llm import LLMConfig, LLMError
+from amlab.llm import LLMConfig, LLMError, LLMUnavailable
 from amlab.orchestration import guard_config, load_contract, run_llm_config
 from amlab.sandbox import SandboxExecutor, make_backend
 from amlab.settings import Budgets, load_thresholds, read_yaml
@@ -63,6 +63,7 @@ class MatrixRunner:
     spec: MatrixSpec
     out_dir: Path = field(init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    halted: threading.Event = field(default_factory=threading.Event)
 
     def __post_init__(self) -> None:
         self.out_dir = Path(self.spec.output_dir) / self.spec.name
@@ -154,6 +155,12 @@ class MatrixRunner:
                 return row
             except BaselineUnavailable as exc:
                 return self._failure_row(job, "unavailable", str(exc), attempt + 1)
+            except LLMUnavailable as exc:
+                last = f"LLM unavailable: {exc}"
+                if exc.quota:
+                    # The allowance is spent: stop starting runs; resume after it resets.
+                    self.halted.set()
+                    return self._failure_row(job, "infra_error", last, attempt + 1)
             except LLMError as exc:
                 # Provider failures before the run could start are infrastructure problems.
                 last = f"LLM: {exc}"
@@ -173,10 +180,15 @@ class MatrixRunner:
             pending = pending[:limit]
 
         def work(job: Job) -> None:
+            if self.halted.is_set():
+                return  # left pending; the next resume picks it up
             self._write(self._attempt(job))
 
         with ThreadPoolExecutor(max_workers=max(1, self.spec.workers)) as pool:
             list(pool.map(work, pending))
+        if self.halted.is_set():
+            print("matrix halted: the LLM quota is spent. Rerun the same command after it "
+                  "resets; finished runs are kept and failed ones are retried.")
         return self.results_path
 
 

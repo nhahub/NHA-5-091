@@ -11,6 +11,7 @@ from amlab.llm.base import (
     LLMError,
     LLMRefusal,
     LLMResponse,
+    LLMUnavailable,
 )
 from amlab.llm.config import LLMConfig, assert_pinned, load_llm_config
 from amlab.llm.registry import available_providers, create_client, register_provider
@@ -41,6 +42,7 @@ __all__ = [
     "LLMError",
     "LLMRefusal",
     "LLMResponse",
+    "LLMUnavailable",
     "MeteredClient",
     "TokenBudgetExceeded",
     "TokenMeter",

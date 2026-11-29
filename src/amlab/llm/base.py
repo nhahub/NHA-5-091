@@ -40,6 +40,19 @@ class LLMConfigError(LLMError):
     """Missing key, unknown provider, or an invalid setting."""
 
 
+class LLMUnavailable(LLMError):
+    """The provider could not serve the request: quota, rate limit, outage or network.
+
+    This says nothing about the agent, so a run that hits it is an infrastructure failure
+    (retried on resume), never a result. `quota` marks a spent balance: waiting for the
+    allowance to reset is the only fix, so a matrix stops starting new runs.
+    """
+
+    def __init__(self, message: str, *, quota: bool = False) -> None:
+        super().__init__(message)
+        self.quota = quota
+
+
 class LLMClient(ABC):
     """One chat completion per call. Implementations must be stateless between calls."""
 

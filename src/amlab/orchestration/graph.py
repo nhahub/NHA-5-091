@@ -10,7 +10,7 @@ from typing import Any, TypedDict
 from langgraph.graph import END, StateGraph
 
 from amlab.contracts import ExperimentSpec
-from amlab.llm import LLMError, TokenBudgetExceeded
+from amlab.llm import LLMError, LLMUnavailable, TokenBudgetExceeded
 from amlab.orchestration.session import RunResult, RunSession
 
 
@@ -29,6 +29,8 @@ def build_graph(session: RunSession):
             decision = session.decide()
         except TokenBudgetExceeded:
             return {"next": "finish", "end_reason": "experimenter token cap reached"}
+        except LLMUnavailable:
+            raise  # provider outage or quota: an infrastructure failure, not a run outcome
         except LLMError as exc:
             session.ledger.append("agent_error", {"role": "experimenter", "error": str(exc)})
             return {"next": "finish", "end_reason": f"experimenter LLM error: {exc}"}
@@ -48,6 +50,8 @@ def build_graph(session: RunSession):
         decision = state["decision"]
         try:
             outcome = session.submit(decision.get("experiment_id"), decision.get("rationale", ""))
+        except LLMUnavailable:
+            raise
         except LLMError as exc:
             session.ledger.append("agent_error", {"role": "critic", "error": str(exc)})
             return {"next": "finish", "end_reason": f"critic LLM error: {exc}"}

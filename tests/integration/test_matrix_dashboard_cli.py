@@ -83,6 +83,25 @@ def test_matrix_retries_infra_errors_and_keeps_latest_row(instances, tmp_path):
     assert len(rows) == 1 and rows.iloc[0]["status"] == "completed"
 
 
+def test_matrix_halts_when_the_llm_quota_is_spent(instances, tmp_path, monkeypatch):
+    from amlab.llm import LLMUnavailable
+
+    spec = MatrixSpec(name="quota", instances_root=str(instances), configs=["C3"],
+                      baselines=[], seeds=[0, 1], workers=1, sandbox_backend="local",
+                      allow_local_sandbox=True, output_dir=str(tmp_path),
+                      llm={"experimenter": {"provider": "scripted", "model": "m"}})
+    runner = MatrixRunner(spec)
+
+    def spent(job):
+        raise LLMUnavailable("No spendable credit is left", quota=True)
+
+    monkeypatch.setattr(runner, "run_job", spent)
+    runner.run()
+    rows = load_results(runner.results_path)
+    assert len(rows) == 1 and rows.iloc[0]["status"] == "infra_error"  # the rest stay pending
+    assert runner.halted.is_set() and not runner.done_keys()
+
+
 def test_matrix_refuses_local_sandbox_for_evaluation(instances, tmp_path):
     with pytest.raises(ValueError, match="docker"):
         MatrixRunner(MatrixSpec(name="x", instances_root=str(instances), configs=["C3"],

@@ -216,3 +216,34 @@ def test_caching_client(tmp_path):
     assert cache.complete("s", [ChatMessage("user", "q")]).text == "first"
     assert cache.complete("s", [ChatMessage("user", "q")]).text == "first"  # served from disk
     assert len(inner.calls) == 1
+
+
+def test_openai_compatible_quota_is_unavailable_without_retry(monkeypatch):
+    from amlab.llm import LLMUnavailable
+
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, json={"error": {"type": "insufficient_quota",
+                                                   "message": "No spendable credit is left"}})
+
+    client = openai_client(handler, monkeypatch)
+    with pytest.raises(LLMUnavailable) as info:
+        client.complete("s", [ChatMessage("user", "q")])
+    assert info.value.quota and len(calls) == 1
+
+
+def test_openai_compatible_outage_is_unavailable_but_bad_request_is_not(monkeypatch):
+    from amlab.llm import LLMUnavailable
+
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    busy = openai_client(lambda r: httpx.Response(429, text="slow down",
+                                                  headers={"retry-after": "3"}), monkeypatch)
+    with pytest.raises(LLMUnavailable) as info:
+        busy.complete("s", [ChatMessage("user", "q")])
+    assert not info.value.quota
+    bad = openai_client(lambda r: httpx.Response(400, text="bad field"), monkeypatch)
+    with pytest.raises(LLMError) as info2:
+        bad.complete("s", [ChatMessage("user", "q")])
+    assert not isinstance(info2.value, LLMUnavailable)

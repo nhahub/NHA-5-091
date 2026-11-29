@@ -22,8 +22,25 @@ from amlab.llm.base import (
     LLMError,
     LLMRefusal,
     LLMResponse,
+    LLMUnavailable,
 )
 from amlab.llm.config import LLMConfig
+
+# Statuses that describe the provider, not the request: the run is an infrastructure failure.
+UNAVAILABLE_STATUS = {402, 408, 409, 429, 500, 502, 503, 504, 529}
+QUOTA_MARKERS = ("insufficient_quota", "no spendable credit", "credit balance", "quota")
+
+
+def _is_quota(status: int, body: str) -> bool:
+    return status == 402 or any(m in body.lower() for m in QUOTA_MARKERS)
+
+
+def _retry_after(resp: httpx.Response, attempt: int) -> float:
+    try:
+        wait = float(resp.headers.get("retry-after", ""))
+    except ValueError:
+        wait = 2.0 ** (attempt + 1)
+    return min(max(wait, 1.0), 60.0)
 
 
 def _read_key(config: LLMConfig, default_env: str | None, *, required: bool) -> str | None:
@@ -88,9 +105,13 @@ class AnthropicClient(LLMClient):
             response = self._client.messages.create(**request)
         except Exception as exc:
             if self._sdk is not None and isinstance(exc, self._sdk.APIStatusError):
-                raise LLMError(f"anthropic API error {exc.status_code}: {exc.message}") from exc
+                message = f"anthropic API error {exc.status_code}: {exc.message}"
+                if exc.status_code in UNAVAILABLE_STATUS:
+                    raise LLMUnavailable(message, quota=_is_quota(exc.status_code,
+                                                                  str(exc.message))) from exc
+                raise LLMError(message) from exc
             if self._sdk is not None and isinstance(exc, self._sdk.APIConnectionError):
-                raise LLMError(f"anthropic connection error: {exc}") from exc
+                raise LLMUnavailable(f"anthropic connection error: {exc}") from exc
             raise
         if response.stop_reason == "refusal":
             details = getattr(response, "stop_details", None)
@@ -147,20 +168,31 @@ class OpenAICompatibleClient(LLMClient):
             headers["Authorization"] = f"Bearer {self._key}"
         url = f"{self.base_url}/chat/completions"
         last_error = "no attempt made"
+        last_status: int | None = None
         for attempt in range(self.config.max_retries + 1):
+            wait = min(2.0**attempt, 20.0)
             try:
                 resp = self._http.post(url, json=body, headers=headers)
             except httpx.HTTPError as exc:
-                last_error = f"connection error: {exc.__class__.__name__}"
+                last_error, last_status = f"connection error: {exc.__class__.__name__}", None
             else:
                 if resp.status_code == 200:
                     return self._parse(resp.json())
+                last_status = resp.status_code
                 last_error = f"HTTP {resp.status_code}: {resp.text[:300]}"
+                if _is_quota(resp.status_code, resp.text):
+                    raise LLMUnavailable(f"openai-compatible quota exhausted: {last_error}",
+                                         quota=True)
                 if resp.status_code not in self.RETRY_STATUS:
                     break
+                if resp.status_code == 429:
+                    wait = _retry_after(resp, attempt)
             if attempt < self.config.max_retries:
-                time.sleep(min(2.0**attempt, 20.0))
-        raise LLMError(f"openai-compatible request failed: {last_error}")
+                time.sleep(wait)
+        message = f"openai-compatible request failed: {last_error}"
+        if last_status is None or last_status in UNAVAILABLE_STATUS:
+            raise LLMUnavailable(message)
+        raise LLMError(message)
 
     def _parse(self, data: dict[str, Any]) -> LLMResponse:
         try:
