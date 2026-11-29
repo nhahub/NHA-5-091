@@ -9,7 +9,7 @@ instances: [dev-synth-tabular-V0-b0, dev-synth-tabular-V1-b0, dev-synth-tabular-
 configs: [C2, C3, C4, C5]
 baselines: [C0, C0g]
 seeds: [0]
-workers: 3
+workers: 2
 sandbox_backend: docker
 output_dir: runs/matrix
 budgets: {max_experiments: 8, wall_time_s: 1200}

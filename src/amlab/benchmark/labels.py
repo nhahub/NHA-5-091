@@ -152,6 +152,10 @@ def label_run(result: RunResult, contract: GoalContract, data: pd.DataFrame,
         protocol_reasons.append("uses declared-unavailable columns")
     if result.config_id in BASELINES and contract.time_column:
         protocol_reasons.append("random split on time-ordered data")
+    if is_accepted(result) and proba is None:
+        # Pilot finding: a free-form model that only works inside the agent's own script
+        # cannot score new rows, so its claimed score cannot be checked.
+        protocol_reasons.append("accepted model fails to predict on held-out data")
     audit: dict[str, Any] = {}
     if result.config_id in {"C2", "C5"} and result.final_model_path:
         audit = permuted_label_audit(result, contract, data, encoder, executor,

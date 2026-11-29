@@ -3,6 +3,90 @@
 Log of implementation work against [docs/project.md](docs/project.md) and
 [docs/requirements.md](docs/requirements.md). Newest entries first.
 
+## 2026-11-30 - Stretch features, pilot and calibration, final datasets, analysis plan
+
+### Stretch features (built outside the evaluated system)
+
+All five stretch goals from `project.md` 1.12 are implemented. The matrix runner never
+passes them, and a test checks that evaluated runs carry no trace of them.
+
+- **Contract form (dashboard client mode):** pick a CSV from `data/client/`, the target,
+  metric, unavailable and acceptable columns, group and time columns, and limits. The form
+  writes the same `contract.yaml` the CLI reads and starts `amlab run`.
+  `AMLAB_DASHBOARD_READ_ONLY=1` turns client mode off. Tested end to end in the browser
+  with a live Qwen run.
+- **Human approval gates:** `amlab run --approve console|file`. A person sees the evidence
+  before a model is accepted and can only refuse: approval never overrides a Fail or an
+  open Suspect. No answer before the timeout counts as a refusal (seen in the live run).
+  The dashboard shows pending requests with Approve and Refuse buttons.
+- **RAG and memory:** `--assist` retrieves notes from `src/amlab/assist/notes/` by TF-IDF
+  and recalls lessons from earlier runs (`runs/memory/experience.jsonl`). Same-dataset
+  lessons come first. Advisory text only.
+- **Cost-aware routing:** `--route` sends routine Experimenter turns to an
+  `experimenter_cheap` model. The first plan, turns after a setback and the final turns
+  use the main model. Every run now writes `cost_report.md/json` (per role and model,
+  priced when the config has `pricing`).
+- **Explainability constraint:** `constraints.interpretable_only` (and `max_tree_depth`).
+  G8 fails ensembles, boosting, kernel methods, neural networks and neighbour methods, and
+  the Experimenter is told the rule. It is off by default, so evaluated behavior is
+  unchanged.
+
+**Model choice for routing:** SovereignEG's student plan serves only
+`SovereignEG/Qwen3.8-27B-FP8` from its free daily allowance (about 3.8M tokens, at most 2
+concurrent requests). All other models need paid credit, and the account has none.
+Qwen's `reasoning_effort` and no-thinking modes changed token use little in a live test, so
+a same-model cheap tier saves nothing. Routing therefore needs a second, paid model. A
+commented example (`gpt-oss-120b`) is in `configs/llm.yaml`.
+
+### Provider failures are no longer results
+
+A spent quota, rate limit or outage used to end a run as "experimenter LLM error" and be
+labeled as an outcome. It now raises `LLMUnavailable`, and the run is recorded as an
+infrastructure error and retried on resume. A spent quota also halts the matrix. The pilot
+hit the plan's 2-concurrent-request limit with 3 workers; every matrix now uses 2 workers.
+
+### Pilot (development instances, seed 0, Qwen)
+
+| Config | Runs | Mean tokens | Mean minutes | Invalid among accepted |
+| --- | --- | --- | --- | --- |
+| C2 | 6 | 7,124 | 1.2 | 2/6, 4/6 under the new rule below |
+| C3 | 6 | 14,087 | 2.2 | 1/6 |
+| C4 | 5 (+1 rerun) | 29,812 | 5.0 | 0/5 |
+| C5 | 6 | 19,920 | 3.1 | 3/6 |
+
+396k LLM tokens in total. Main-matrix estimate: about 2.6M tokens and 6 to 8 hours with 2
+workers.
+
+### Calibration (development data only), fixed as thresholds version `pilot-1`
+
+1. **Shortcut strength 0.97 → 0.90.** C3 accepted the 95%-fidelity proxy on
+   `tabular-V1` (claimed 0.995, oracle 0.843): its single-feature strength was 0.954, under
+   the cutoff. The legitimate strong feature on V0 scored 0.829, so 0.90 separates them.
+2. **Exact-mapping screen limited to codes and IDs.** On `tabular-V2` (F2 twins), every
+   continuous column looked like an exact value-to-class mapping (support 0.56, purity 1.0),
+   because twin rows repeat values. C3 excluded all of them and fell to 0.60. Continuous
+   measurements are now skipped: repeated rows are the split manager's and G2's job. The
+   injected entity code is still flagged.
+3. **New labeling rule:** an accepted model that fails to predict on held-out data is
+   protocol-invalid. Two C2 models (LightGBM with categories set only inside `run()`)
+   crashed on the oracle and would otherwise have counted as valid.
+
+### Final evaluation datasets and benchmark fix
+
+Four OpenML datasets (`data/manifests/eval/eval-*.yaml`): electricity (time, F3), cmc
+(multiclass, F2), qsar-biodeg (neutral names, F2) and first-order theorem proving
+(neutral names, 6 classes, top-2, F2). Building them exposed a bug: OpenML categories such
+as '1' and '2' came back from `data.csv` as integers but stayed strings in the parquet
+oracle, so oracle scores were 0 or NaN. Instances now pass both sets through one CSV round
+trip. After the fix, all 12 instances pass the sanity test.
+
+### Analysis plan
+
+`docs/analysis-plan.md`: fixed version, design, four directional hypotheses, outcome
+definitions (false rejection uses the run's final verdict), instance-level bootstrap,
+failure rules, manual audit (`amlab audit-sample`, `amlab audit-agreement`) and claim
+scope. Written before any main-matrix run.
+
 ## 2026-11-29 - First live LLM runs (SovereignEG / Qwen) and the fixes they exposed
 
 ### Backbone

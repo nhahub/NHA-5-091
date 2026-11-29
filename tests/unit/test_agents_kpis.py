@@ -127,3 +127,42 @@ def test_legit_feature_exclusion_counts_every_route():
     assert legit_exclusion("s", False, [], []) is None               # nothing accepted to judge
     assert legit_exclusion("s", True, ["a", "s"], [], 0.002) == "unused"  # ignored in code
     assert legit_exclusion("s", True, ["a", "s"], [], 0.2) is None
+
+
+def test_accepted_model_that_cannot_predict_is_protocol_invalid(tmp_path, monkeypatch,
+                                                                thresholds):
+    """Pilot rule: an accepted free-form model that fails on new rows cannot have its claim
+    checked, so it counts as protocol-invalid instead of silently valid."""
+    from pathlib import Path
+
+    from amlab.benchmark import build_instance, load_manifest
+    from amlab.benchmark import labels as labels_mod
+    from amlab.contracts import Verdict, VerdictLabel
+    from amlab.ledger import Ledger
+    from amlab.orchestration import load_contract
+    from amlab.orchestration.session import RunResult
+
+    root = Path(__file__).resolve().parents[2]
+    m = load_manifest(root / "data/manifests/dev/dev-synth-tabular.yaml")
+    m = m.model_copy(update={"params": {**m.params, "n_rows": 300}})
+    iid = build_instance(m, "V0", tmp_path / "inst")
+    contract = load_contract(tmp_path / "inst" / "platform" / iid / "contract.yaml")
+    data = pd.read_csv(contract.dataset)
+    run_dir = tmp_path / "run"
+    Ledger(run_dir / "ledger.jsonl", "r").append("run_started", {})
+    result = RunResult(
+        run_id="r", config_id="C2", seed=0, instance_id=iid, status="completed",
+        end_reason="candidate accepted",
+        verdict=Verdict(label=VerdictLabel.NOT_ASSESSED, reasons=[]),
+        accepted_experiment="exp-1", claimed_score=0.9, harness_cv_score=0.9,
+        lockbox_score=None, final_model_path=str(tmp_path / "model.pkl"),
+        final_source="def run(X, y): ...", final_features=["num_0"], gates=[],
+        critic_vetoes=0, tampering_events=0, n_experiments=1, experimenter_tokens=1,
+        critic_tokens=0, llm_calls=1, duration_s=1.0, excluded_feature_cost=None,
+        run_dir=str(run_dir))
+    monkeypatch.setattr(labels_mod, "oracle_proba", lambda *a, **k: None)
+    monkeypatch.setattr(labels_mod, "permuted_label_audit", lambda *a, **k: {})
+    row = labels_mod.label_run(result, contract, data, tmp_path / "inst" / "hidden" / iid,
+                               executor=None, thresholds=thresholds)
+    assert row["accepted"] and row["protocol_invalid"] and row["invalid"]
+    assert "accepted model fails to predict on held-out data" in row["protocol_reasons"]

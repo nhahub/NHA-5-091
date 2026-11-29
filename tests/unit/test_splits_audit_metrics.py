@@ -109,6 +109,23 @@ def test_auditor_flags_shortcuts_ids_and_unavailable(thresholds):
     assert "x1" not in report.shortcut_candidates
 
 
+def test_auditor_exact_mapping_ignores_continuous_values_repeated_by_twins(thresholds):
+    """Pilot calibration: near-twin rows repeat continuous values with their labels. That is a
+    duplicate problem (split manager, G2), not a value-to-class shortcut. Codes still count."""
+    base = make_frame(300, seed=3)
+    twins = base.sample(frac=0.6, random_state=0)
+    df = pd.concat([base, twins], ignore_index=True)
+    rng = np.random.default_rng(0)
+    df["noise"] = rng.normal(size=len(df))  # twins differ here, so they are not exact copies
+    codes = {i: i for i in range(len(base))}
+    df["ref_code"] = [codes[i % len(base)] for i in range(len(df))]
+    df.loc[len(base):, "ref_code"] = twins.index.to_numpy()
+    report = DataAuditor(contract(), thresholds).audit(df)
+    assert not report.column("x0").exact_mapping
+    assert "x0" not in report.shortcut_candidates
+    assert report.column("ref_code").exact_mapping
+
+
 def test_metrics_and_chance():
     y = np.array([0, 1, 1, 0])
     proba = np.array([[0.9, 0.1], [0.2, 0.8], [0.4, 0.6], [0.6, 0.4]])

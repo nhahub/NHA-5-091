@@ -143,7 +143,10 @@ class DataAuditor:
                     id_like=id_like,
                     datetime_like=dt_like,
                     strength=round(strength, 4),
-                    exact_mapping=support >= support_cut and purity >= purity_cut,
+                    # Codes and IDs only: a continuous measurement repeats only when whole
+                    # rows repeat, which the split manager and G2 handle (pilot calibration).
+                    exact_mapping=(kind != "numeric" or integer_like)
+                    and support >= support_cut and purity >= purity_cut,
                 )
             )
 
