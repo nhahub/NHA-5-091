@@ -50,10 +50,11 @@ This file is the only place the full tree is maintained.
 │  ├─ verification/
 │  ├─ reporting/
 │  ├─ benchmark/               # datasets, injectors, instances, sanity test, labels
+│  ├─ assist/                  # stretch, interactive runs only: routing, approval, notes, memory
 │  ├─ baselines/               # C0, C1, C0g
 │  ├─ runner/
 │  └─ cli/
-├─ apps/dashboard/             # read-only FastAPI app + static page over run ledgers
+├─ apps/dashboard/             # FastAPI app + static page over run ledgers; client mode (stretch)
 ├─ tests/
 │  ├─ unit/
 │  ├─ integration/

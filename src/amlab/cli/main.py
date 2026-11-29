@@ -14,18 +14,56 @@ def _print(obj: object) -> None:
     print(json.dumps(obj, indent=2, default=str))
 
 
+def build_assist(args: argparse.Namespace, run_dir: Path):
+    """Stretch features for an interactive run; None when no flag asks for one."""
+    from amlab.assist import (
+        Assist,
+        ConsoleApprover,
+        ExperienceMemory,
+        FileApprover,
+        NoteRetriever,
+    )
+    from amlab.llm import LLMConfigError, load_llm_config
+
+    if not (args.route or args.approve != "none" or args.assist):
+        return None, None
+    assist = Assist()
+    cheap = None
+    if args.route:
+        try:
+            cheap = load_llm_config("experimenter_cheap", args.llm_config)
+        except LLMConfigError as exc:
+            raise LLMConfigError(f"--route needs an experimenter_cheap block in "
+                                 f"{args.llm_config}: {exc}") from exc
+    if args.approve == "console":
+        assist.approver = ConsoleApprover()
+    elif args.approve == "file":
+        assist.approver = FileApprover(run_dir / "approval", timeout_s=args.approval_timeout)
+    if args.assist:
+        assist.notes = NoteRetriever()
+        if args.memory != "none":
+            assist.memory = ExperienceMemory(Path(args.memory))
+    return assist, cheap
+
+
 def cmd_run(args: argparse.Namespace) -> int:
+    import pandas as pd
+
     from amlab.orchestration import load_contract, load_dataset, run_llm_config
-    from amlab.settings import Budgets
+    from amlab.settings import Budgets, runs_dir
 
     contract = load_contract(args.contract)
     data = load_dataset(contract)
     budgets = Budgets.load(args.budgets) if args.budgets else None
+    stamp = f"{pd.Timestamp.now(tz='UTC'):%Y%m%dT%H%M%S}"
+    run_dir = Path(args.run_dir) if args.run_dir else (
+        runs_dir() / f"{args.config.upper()}-s{args.seed}-{stamp}")
+    assist, cheap = build_assist(args, run_dir)
     result = run_llm_config(contract, data, args.config, args.seed, budgets=budgets,
-                            llm_config_path=args.llm_config,
-                            run_dir=Path(args.run_dir) if args.run_dir else None,
-                            allow_cache=args.dev_cache)
+                            llm_config_path=args.llm_config, run_dir=run_dir,
+                            allow_cache=args.dev_cache, assist=assist, cheap_config=cheap)
     print((Path(result.run_dir) / "scorecard.md").read_text(encoding="utf-8"))
+    print((Path(result.run_dir) / "cost_report.md").read_text(encoding="utf-8"))
     return 0
 
 
@@ -93,6 +131,23 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_audit_sample(args: argparse.Namespace) -> int:
+    from amlab.reporting.audit import sample_runs, write_sheet
+    from amlab.runner import load_results
+
+    sample = sample_runs(load_results(args.results), n=args.n, seed=args.seed)
+    paths = write_sheet(sample, Path(args.out))
+    _print({"runs": len(sample), "sheets": [str(p) for p in paths]})
+    return 0
+
+
+def cmd_audit_agreement(args: argparse.Namespace) -> int:
+    from amlab.reporting.audit import agreement
+
+    _print(agreement(Path(args.sheet_a), Path(args.sheet_b)))
+    return 0
+
+
 def cmd_verify_ledger(args: argparse.Namespace) -> int:
     from amlab.ledger import LedgerError, read_ledger, verify_chain
 
@@ -131,6 +186,16 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--run-dir")
     r.add_argument("--dev-cache", action="store_true",
                    help="use AMLAB_LLM_CACHE_DIR to cache LLM replies (development only)")
+    stretch = r.add_argument_group("stretch features (interactive runs only, never evaluated)")
+    stretch.add_argument("--route", action="store_true",
+                         help="route routine Experimenter turns to the experimenter_cheap model")
+    stretch.add_argument("--approve", choices=["none", "console", "file"], default="none",
+                         help="ask a person before accepting a model (file: via the dashboard)")
+    stretch.add_argument("--approval-timeout", type=float, default=900.0)
+    stretch.add_argument("--assist", action="store_true",
+                         help="give the Experimenter retrieved practice notes and past lessons")
+    stretch.add_argument("--memory", default="runs/memory/experience.jsonl",
+                         help="lesson file for --assist ('none' to disable memory)")
     r.set_defaults(func=cmd_run)
 
     b = sub.add_parser("baseline", help="run a reference configuration (C0, C0g, C1)")
@@ -165,6 +230,18 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--title", default="Evaluation report")
     rp.add_argument("--n-boot", type=int, default=2000)
     rp.set_defaults(func=cmd_report)
+
+    au = sub.add_parser("audit-sample", help="stratified sample of runs + review sheets")
+    au.add_argument("--results", required=True)
+    au.add_argument("--out", default="runs/audit/sheet.csv")
+    au.add_argument("--n", type=int, default=30)
+    au.add_argument("--seed", type=int, default=0)
+    au.set_defaults(func=cmd_audit_sample)
+
+    ag = sub.add_parser("audit-agreement", help="Cohen's kappa between two review sheets")
+    ag.add_argument("sheet_a")
+    ag.add_argument("sheet_b")
+    ag.set_defaults(func=cmd_audit_agreement)
 
     v = sub.add_parser("verify-ledger", help="check a ledger's hash chain")
     v.add_argument("ledger")

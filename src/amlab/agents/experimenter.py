@@ -61,6 +61,7 @@ class ExperimenterContext:
     seconds_left: float
     tokens_left: int | None
     binding_audit: bool
+    guidance: str | None = None  # stretch: retrieved notes and lessons (amlab run --assist)
 
 
 class Experimenter:
@@ -97,6 +98,9 @@ class Experimenter:
             parts += [h.render(h.experiment_id in last_with_source) for h in ctx.history]
         else:
             parts.append("No experiments yet.")
+        if ctx.guidance:
+            parts += ["## Reference notes (advisory; the platform rules always apply)",
+                      ctx.guidance]
         tokens = "unbounded" if ctx.tokens_left is None else str(ctx.tokens_left)
         parts += [
             "## Budget",

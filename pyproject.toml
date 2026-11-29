@@ -37,6 +37,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "amlab.agents" = ["prompts/*.md"]
+"amlab.assist" = ["notes/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

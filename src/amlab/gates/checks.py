@@ -22,6 +22,7 @@ from amlab.contracts import (
 )
 from amlab.evaluation import FeaturePolicy, LockboxResult, chance_score, oriented
 from amlab.gates.code_scan import ScanResult
+from amlab.gates.interpretability import interpretability_problems
 from amlab.settings import Thresholds
 from amlab.splits import Fold, SplitPlan, time_values
 
@@ -296,6 +297,8 @@ def g7_reproducibility(ctx: GateContext, ev: CandidateEvidence) -> GateResult:
 def g8_constraints(ctx: GateContext, ev: CandidateEvidence, stage: Stage) -> GateResult:
     c = ctx.contract.constraints
     problems: list[str] = list(ev.scan.library_violations)
+    if c.interpretable_only:
+        problems += interpretability_problems(ev.spec.pipeline_source, c.max_tree_depth)
     cv = ev.cv
     if cv is not None:
         if cv.timeout:

@@ -11,7 +11,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -63,6 +63,9 @@ from amlab.settings import Budgets, Thresholds, code_hash, git_commit
 from amlab.splits import SplitManager
 from amlab.verification import VerificationRunner
 
+if TYPE_CHECKING:
+    from amlab.assist import Assist
+
 
 @dataclass
 class RunSettings:
@@ -78,6 +81,7 @@ class RunSettings:
     llm_configs: dict[str, Any] = field(default_factory=dict)
     instance_id: str | None = None
     recompute_freeform: bool = True
+    assist: Assist | None = None  # stretch features; never set by the matrix runner
 
 
 @dataclass
@@ -177,7 +181,8 @@ class RunSession:
             self.critic = Critic(critic_llm, mode=mode,
                                  max_requests=b.critic_max_verification_requests)
 
-        self.ledger.append("run_started", {
+        self.assist = settings.assist
+        started: dict[str, Any] = {
             "config": self.cfg.__dict__, "seed": settings.seed, "instance": settings.instance_id,
             "contract": contract.model_dump(mode="json"), "budgets": b.__dict__,
             "thresholds": {"version": settings.thresholds.values.get("version"),
@@ -189,7 +194,10 @@ class RunSession:
             "prompts": {"experimenter": self.experimenter.prompt_id,
                         "critic": self.critic.prompt_id if self.critic else None},
             "versions": _versions(),
-        })
+        }
+        if self.assist is not None:
+            started["assist"] = self.assist.describe()
+        self.ledger.append("run_started", started)
 
         # Splits and lockbox: owned by the platform, never chosen by an agent.
         splitter = SplitManager(contract, n_folds=b.n_folds, lockbox_fraction=b.lockbox_fraction,
@@ -227,6 +235,17 @@ class RunSession:
         self.provisional: list[str] = []
         self.decisions = 0
         self.end_reason = ""
+        self.memories: list[dict[str, Any]] = []
+        self.signature = ""
+        if self.assist is not None and self.assist.memory is not None:
+            from amlab.assist import dataset_signature
+
+            self.signature = dataset_signature(list(data.columns), contract.target,
+                                               contract.task)
+            self.memories = self.assist.memory.recall(self.signature, contract.target,
+                                                      contract.task)
+            self.ledger.append("memory_recall", {"signature": self.signature,
+                                                 "records": len(self.memories)})
 
     # ------------------------------------------------------------------ budget
 
@@ -283,11 +302,115 @@ class RunSession:
             history=self._summaries(), experiments_left=self.experiments_left,
             seconds_left=max(self.deadline - time.monotonic(), 0.0),
             tokens_left=self.exp_meter.remaining, binding_audit=self.cfg.harness,
+            guidance=self._guidance(),
         )
+        self._route()
         self.decisions += 1
         decision, _ = self.experimenter.decide(ctx)
         self.ledger.append("decision", decision)
         return decision
+
+    # ------------------------------------------------------------------ assist (stretch)
+
+    def _last(self) -> ExperimentRecord | None:
+        return next(reversed(self.experiments.values()), None)
+
+    def _route(self) -> None:
+        if self.assist is None or self.assist.router is None:
+            return
+        last = self._last()
+        flagged = last is not None and (
+            any(g.status in (GateStatus.FAIL, GateStatus.SUSPECT) for g in last.gates)
+            or any(r.decision == "veto" for r in last.critic_reviews)
+            or bool(last.submission and not last.submission.startswith("accepted")))
+        tier, reason = self.assist.policy.choose(
+            n_experiments=len(self.experiments), experiments_left=self.experiments_left,
+            last_status=last.status if last else None, last_flagged=flagged)
+        self.assist.router.use(tier)
+        self.ledger.append("routing", {"tier": tier, "reason": reason,
+                                       "model": self.assist.router.model})
+
+    def _guidance(self) -> str | None:
+        if self.assist is None or (self.assist.notes is None and not self.memories):
+            return None
+        from amlab.assist import render_guidance
+
+        notes = []
+        if self.assist.notes is not None:
+            metric = self.contract.metric.replace("_", " ")
+            query = [self.contract.task, metric, *self.audit.notes]
+            if self.audit.n_rows < 5000:
+                query.append("small datasets")
+            if self.audit.imbalance_ratio > 3:
+                query.append("class imbalance")
+            if any(c.kind == "categorical" for c in self.audit.columns):
+                query.append("categorical columns encoding")
+            if any(c.missing_fraction > 0 for c in self.audit.columns):
+                query.append("missing values")
+            if self.contract.time_column:
+                query.append("time ordered data future leak")
+            if self.contract.group_column or self.audit.id_like_columns:
+                query.append("entity identifier grouped split")
+            if self.audit.shortcut_candidates:
+                query.append("leakage strong single feature proxy")
+            if self.contract.constraints.interpretable_only:
+                query.append("interpretable models")
+            last = self._last()
+            if last is not None:
+                query += [g.summary for g in last.gates
+                          if g.status in (GateStatus.FAIL, GateStatus.SUSPECT)]
+                query += [c for r in last.critic_reviews for c in r.concerns]
+                query.append(last.error or "")
+            notes = self.assist.notes.search(" ".join(query))
+        return render_guidance(notes, self.memories) or None
+
+    def _human_approves(self, rec: ExperimentRecord, review: CriticReview | None) -> bool:
+        if self.assist is None or self.assist.approver is None:
+            return True
+        score = rec.cv.mean if self.cfg.harness and rec.cv else rec.claimed_score
+        request = {
+            "run_id": self.run_id, "experiment_id": rec.experiment_id,
+            "metric": self.contract.metric, "score": score, "features": rec.features,
+            "gates": [{"gate": g.gate, "status": g.status.value, "summary": g.summary}
+                      for g in rec.gates],
+            "critic": None if review is None
+            else review.decision + (": " + "; ".join(review.concerns) if review.concerns else ""),
+            "source": rec.spec.pipeline_source,
+        }
+        waited = time.monotonic()
+        decision = self.assist.approver.request(request)
+        self.deadline += time.monotonic() - waited  # time spent waiting for a person
+        self.ledger.append("human_approval", {"experiment_id": rec.experiment_id,
+                                              "approved": decision.approved,
+                                              "note": decision.note,
+                                              "reviewer": decision.reviewer})
+        if not decision.approved:
+            rec.submission = "refused by the human reviewer" + (
+                f": {decision.note}" if decision.note else "")
+            self.ledger.append("submission", {"experiment_id": rec.experiment_id,
+                                              "outcome": rec.submission})
+        return decision.approved
+
+    def _remember(self, result: RunResult) -> None:
+        if self.assist is None or self.assist.memory is None:
+            return
+        from amlab.assist import estimators_in
+
+        lessons: list[str] = []
+        for r in self.experiments.values():
+            lessons += [f"{r.experiment_id} {g.gate} {g.status.value}: {g.summary}"
+                        for g in r.gates if g.status in (GateStatus.FAIL, GateStatus.SUSPECT)]
+            lessons += [f"Critic veto: {c}" for v in r.critic_reviews if v.decision == "veto"
+                        for c in v.concerns[:2]]
+        self.assist.memory.remember({
+            "signature": self.signature, "contract": self.contract.name,
+            "target": self.contract.target, "task": self.contract.task,
+            "metric": self.contract.metric, "config_id": self.cfg.config_id,
+            "verdict": result.verdict.label.value, "lockbox_score": result.lockbox_score,
+            "cv_score": result.harness_cv_score, "features": result.final_features,
+            "estimators": estimators_in(result.final_source), "lessons": lessons[-8:],
+            "end_reason": result.end_reason,
+        })
 
     # ------------------------------------------------------------------ run an experiment
 
@@ -404,6 +527,8 @@ class RunSession:
             self.ledger.append("submission", {"experiment_id": rec.experiment_id,
                                               "outcome": rec.submission})
             return "continue"
+        if not self._human_approves(rec, review):
+            return "continue"
         rec.submission = "accepted"
         self.accepted = rec.experiment_id
         self.ledger.append("submission", {"experiment_id": rec.experiment_id,
@@ -412,6 +537,8 @@ class RunSession:
 
     def _submit_freeform(self, rec: ExperimentRecord) -> str:
         review = self._critic_review(rec) if self.critic else None
+        if not self._human_approves(rec, review):
+            return "continue"
         rec.submission = "accepted (no gatekeeper)" + (
             f"; Critic veto recorded: {'; '.join(review.concerns)}"
             if review and review.decision == "veto" else "")
@@ -548,6 +675,7 @@ class RunSession:
                                                           else 0),
         )
         self.ledger.append("run_finished", result.to_dict())
+        self._remember(result)
         return result
 
     def _excluded_feature_cost(self, rec: ExperimentRecord) -> float | None:

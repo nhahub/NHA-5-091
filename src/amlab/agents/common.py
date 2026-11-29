@@ -77,6 +77,12 @@ def contract_summary(c: GoalContract) -> str:
         f"{c.constraints.max_inference_latency_ms or 'unbounded'} ms/row, model size "
         f"{c.constraints.max_model_size_mb or 'unbounded'} MB",
     ]
+    if c.constraints.interpretable_only:
+        lines.append(
+            "- explainability: interpretable models only (linear models, naive Bayes, "
+            "discriminant analysis, or decision trees with a literal max_depth of at most "
+            f"{c.constraints.max_tree_depth}); ensembles, boosting, kernel methods, neural "
+            "networks and neighbour methods fail gate G8")
     return "\n".join(lines)
 
 

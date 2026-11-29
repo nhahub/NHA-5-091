@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -14,6 +14,9 @@ from amlab.orchestration.graph import execute
 from amlab.orchestration.session import RunResult, RunSession, RunSettings
 from amlab.sandbox import SandboxExecutor, make_backend
 from amlab.settings import Budgets, Thresholds, load_thresholds, runs_dir, sandbox_backend_name
+
+if TYPE_CHECKING:
+    from amlab.assist import Assist
 
 
 def load_contract(path: str | Path) -> GoalContract:
@@ -51,7 +54,11 @@ def run_llm_config(
     llm_config_path: str | Path = "configs/llm.yaml",
     allow_cache: bool = False,
     instance_id: str | None = None,
+    assist: Assist | None = None,
+    cheap_config: LLMConfig | None = None,
 ) -> RunResult:
+    """Run one LLM configuration. `assist` and `cheap_config` are stretch features for
+    interactive runs (`amlab run`); the matrix runner never passes them."""
     cfg = guard_config(config_id)
     budgets = budgets or Budgets.load()
     thresholds = thresholds or load_thresholds()
@@ -69,7 +76,16 @@ def run_llm_config(
         else:
             critic_config = critic_config or load_llm_config("critic", llm_config_path)
         critic_llm = build_client(critic_config, role="critic", allow_cache=allow_cache)
+    cheap_llm: LLMClient | None = None
+    if assist is not None and cheap_config is not None:
+        from amlab.assist import RoutedClient
+
+        cheap_llm = build_client(cheap_config, role="experimenter-cheap",
+                                 allow_cache=allow_cache)
+        assist.router = RoutedClient(cheap=cheap_llm, strong=experimenter_llm)
+        experimenter_llm = assist.router
     for role, conf, client in (("experimenter", experimenter_config, experimenter_llm),
+                               ("experimenter_cheap", cheap_config, cheap_llm),
                                ("critic", critic_config, critic_llm)):
         if client is not None:
             llm_record[role] = conf.public_dict() if conf else {
@@ -84,10 +100,12 @@ def run_llm_config(
         config=cfg, seed=seed, budgets=budgets, thresholds=thresholds,
         experimenter_llm=experimenter_llm, critic_llm=critic_llm, executor=executor,
         run_dir=run_dir, run_id=run_id, llm_configs=llm_record, instance_id=instance_id,
+        assist=assist,
     )
     session = RunSession(contract, data, settings)
     result = execute(session)
-    from amlab.reporting import write_scorecard
+    from amlab.reporting import write_cost_report, write_scorecard
 
     write_scorecard(result, session)
+    write_cost_report(Path(result.run_dir))
     return result

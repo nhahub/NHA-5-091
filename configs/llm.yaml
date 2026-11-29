@@ -17,6 +17,18 @@ default:
 experimenter: {}
 critic: {}
 
+# Stretch, interactive runs only (`amlab run --route`): routine Experimenter turns go to
+# this cheaper model; the first plan, turns after a setback and the final turns use the
+# experimenter model above. Evaluation matrices never route. `pricing` (optional, on any
+# block) only feeds the per-run cost report.
+# experimenter_cheap:
+#   provider: openai_compatible
+#   model: gpt-oss-120b
+#   base_url: https://backend.sovereigneg.com/v1
+#   api_key_env: SOVEREIGNEG_API_KEY
+#   temperature: 0.6
+#   pricing: {input_per_1m: 2.24, output_per_1m: 10.28, currency: EGP}
+
 # Example alternative (OpenAI-compatible server such as OpenAI, Ollama or vLLM):
 # default:
 #   provider: openai_compatible

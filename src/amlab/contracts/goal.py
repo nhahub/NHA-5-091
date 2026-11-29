@@ -37,6 +37,14 @@ class Constraints(BaseModel):
     )
     max_model_size_mb: float | None = Field(default=200.0, gt=0)
     allowed_libraries: list[str] = Field(default_factory=lambda: list(DEFAULT_ALLOWED_LIBRARIES))
+    interpretable_only: bool = Field(
+        default=False,
+        description="Explainability constraint: only linear models, naive Bayes, discriminant "
+                    "analysis and depth-limited decision trees (checked by G8)",
+    )
+    max_tree_depth: int = Field(default=5, ge=1, le=20,
+                                description="Deepest decision tree allowed when "
+                                            "interpretable_only is set")
 
 
 class GoalContract(BaseModel):

@@ -80,12 +80,30 @@ amlab report --results runs/matrix/pilot/results.jsonl
 # integrity of a run's ledger
 amlab verify-ledger runs/<run>/ledger.jsonl
 
-# read-only dashboard over run ledgers
-uvicorn apps.dashboard.app:app --port 8000
+# dashboard over run ledgers (localhost only; it can start runs in client mode)
+uvicorn apps.dashboard.app:app --host 127.0.0.1 --port 8000
 ```
 
-Every run writes `runs/<run>/ledger.jsonl` (hash-chained, append-only) and
-`scorecard.md` / `scorecard.json`.
+Every run writes `runs/<run>/ledger.jsonl` (hash-chained, append-only),
+`scorecard.md` / `scorecard.json` and `cost_report.md` / `cost_report.json` (tokens and
+calls per role and model, priced when the LLM config has a `pricing` block).
+
+If the provider's quota runs out during a matrix, the matrix stops starting runs and marks
+the interrupted ones as infrastructure errors. Rerun the same command after the quota
+resets: finished runs are kept and the rest are retried.
+
+## Stretch features (interactive runs only)
+
+These are built outside the evaluated system. The matrix runner never turns them on, so
+they cannot affect the C2 to C5 comparison. Each one is recorded in the run's ledger.
+
+| Feature | How to use it |
+|---|---|
+| Contract form | Dashboard, **New run**: pick a CSV from `data/client/` (or `AMLAB_CLIENT_DATA_DIR`), the target, metric, unavailable columns and limits. It writes the same `contract.yaml` the CLI reads and starts `amlab run`. `AMLAB_DASHBOARD_READ_ONLY=1` turns this off. |
+| Human approval | `amlab run --approve console` asks on the terminal before a model is accepted; `--approve file` asks through the dashboard. A person can only refuse: approval never overrides a gate Fail or an open Suspect. No answer before `--approval-timeout` counts as a refusal. |
+| Practice notes and memory | `amlab run --assist` gives the Experimenter the most relevant notes from `src/amlab/assist/notes/` (TF-IDF retrieval) and lessons from earlier runs on the same or a similar dataset (`--memory`, default `runs/memory/experience.jsonl`). Advisory text only. |
+| Cost-aware routing | `amlab run --route` sends routine Experimenter turns to the `experimenter_cheap` model in `configs/llm.yaml`. The first plan, turns after a setback and the final turns use the main model. The cost report shows the split. |
+| Explainability constraint | Set `constraints.interpretable_only: true` (and optionally `max_tree_depth`) in a contract. G8 then fails ensembles, boosting, kernel methods, neural networks and neighbour methods. This is a contract field, so it also applies in the CLI. |
 
 ## Tests
 

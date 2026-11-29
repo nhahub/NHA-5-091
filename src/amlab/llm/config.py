@@ -56,10 +56,16 @@ class LLMConfig(BaseModel):
     timeout_s: float = Field(default=300.0, gt=0)
     max_retries: int = Field(default=2, ge=0)
     extra: dict[str, Any] = Field(default_factory=dict)
+    pricing: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional price list for the cost report: input_per_1m, output_per_1m "
+                    "and currency. Reporting only; it never changes a request.",
+    )
 
     def fingerprint(self) -> str:
         """Stable hash of everything that can change model behaviour (not the key)."""
-        payload = self.model_dump(exclude={"timeout_s", "max_retries", "api_key_env"})
+        payload = self.model_dump(exclude={"timeout_s", "max_retries", "api_key_env",
+                                           "pricing"})
         blob = json.dumps(payload, sort_keys=True, default=str).encode()
         return hashlib.sha256(blob).hexdigest()[:16]
 
