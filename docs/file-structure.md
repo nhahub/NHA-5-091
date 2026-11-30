@@ -51,10 +51,12 @@ This file is the only place the full tree is maintained.
 │  ├─ reporting/
 │  ├─ benchmark/               # datasets, injectors, instances, sanity test, labels
 │  ├─ assist/                  # stretch, interactive runs only: routing, approval, notes, memory
+│  ├─ client/                  # client app backend: data health, goal drafting, results page,
+│  │                           #   sandboxed scoring, model package (never used by the matrix)
 │  ├─ baselines/               # C0, C1, C0g
 │  ├─ runner/
 │  └─ cli/
-├─ apps/dashboard/             # FastAPI app + static page over run ledgers; client mode (stretch)
+├─ apps/dashboard/             # FastAPI app: client app (/) and research view of ledgers (/lab)
 ├─ tests/
 │  ├─ unit/
 │  ├─ integration/

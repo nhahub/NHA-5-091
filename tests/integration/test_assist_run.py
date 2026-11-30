@@ -21,6 +21,7 @@ pytestmark = pytest.mark.slow
 RUN = {"action": "run", "rationale": "boosting baseline",
        "spec": {"features": None, "pipeline_source": GUARDED_SOURCE}}
 SUBMIT = {"action": "submit", "experiment_id": "exp-1", "rationale": "best so far"}
+SUBMIT_2 = {"action": "submit", "experiment_id": "exp-2", "rationale": "the reworked one"}
 APPROVE = {"decision": "approve", "concerns": [], "verification_requests": []}
 
 
@@ -43,7 +44,8 @@ def kinds(run_dir):
 
 def test_assisted_run_routes_asks_and_remembers(contract, frame, tmp_path, executor, budgets,
                                                 monkeypatch):
-    strong = ScriptedClient(decisions(RUN, SUBMIT), model="strong-model")
+    # after the refusal, the refused experiment can't come back: the agent runs a new one
+    strong = ScriptedClient(decisions(RUN, RUN, SUBMIT_2), model="strong-model")
     cheap = ScriptedClient(decisions(SUBMIT), model="cheap-model")
     monkeypatch.setattr("amlab.orchestration.api.build_client",
                         lambda cfg, role, allow_cache=False: cheap)
@@ -60,7 +62,7 @@ def test_assisted_run_routes_asks_and_remembers(contract, frame, tmp_path, execu
                                     VerdictLabel.VALID_UNDERPERFORMING)
     entries = kinds(result.run_dir)
     tiers = [e["payload"]["tier"] for e in entries if e["kind"] == "routing"]
-    assert tiers == ["strong", "cheap", "strong"]  # plan, routine, after the refusal
+    assert tiers == ["strong", "cheap", "strong", "strong"]  # plan, routine, refusal, final
     approvals = [e["payload"]["approved"] for e in entries if e["kind"] == "human_approval"]
     assert approvals == [False, True] and len(approver.requests) == 2
     outcomes = [e["payload"]["outcome"] for e in entries if e["kind"] == "submission"]
@@ -74,7 +76,7 @@ def test_assisted_run_routes_asks_and_remembers(contract, frame, tmp_path, execu
     report = json.loads((Path(result.run_dir) / "cost_report.json").read_text())
     models = {(r["role"], r["model"]) for r in report["rows"]}
     assert {("experimenter", "strong-model"), ("experimenter", "cheap-model")} <= models
-    assert report["routing"] == {"strong": 2, "cheap": 1}
+    assert report["routing"] == {"strong": 3, "cheap": 1}
 
     # memory: the lesson is recalled by the next run on the same dataset
     recs = memory.records()
@@ -86,6 +88,23 @@ def test_assisted_run_routes_asks_and_remembers(contract, frame, tmp_path, execu
     assert "Lessons from earlier runs" in second.calls[0][1][0].content
     recall = [e for e in kinds(tmp_path / "run2") if e["kind"] == "memory_recall"]
     assert recall[0]["payload"]["records"] == 1
+
+
+def test_refused_experiment_cannot_be_resubmitted_and_a_timeout_stops_the_run(
+        contract, frame, tmp_path, executor, budgets):
+    class Silent:
+        def request(self, request):
+            return ApprovalDecision(False, "no answer", reviewer="timeout")
+
+    exp = ScriptedClient(decisions(RUN, SUBMIT, SUBMIT, SUBMIT))
+    result = run_llm_config(
+        contract, frame, "C3", 0, run_dir=tmp_path / "silent", budgets=budgets,
+        experimenter_llm=exp, executor=executor, assist=Assist(approver=Silent()))
+    entries = kinds(result.run_dir)
+    assert [e["kind"] for e in entries].count("human_approval") == 1
+    assert result.end_reason == "the human reviewer did not answer in time"
+    assert result.verdict.label == VerdictLabel.NO_CANDIDATE
+    assert len(exp.calls) == 2  # no decision after the timeout
 
 
 def test_evaluated_runs_have_no_assist_trace(contract, frame, tmp_path, executor, budgets):

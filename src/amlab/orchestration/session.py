@@ -237,6 +237,8 @@ class RunSession:
         self.end_reason = ""
         self.memories: list[dict[str, Any]] = []
         self.signature = ""
+        self.refused: set[str] = set()  # experiments a human reviewer refused
+        self.reviewer_gone = False  # an approval request timed out: stop asking
         if self.assist is not None and self.assist.memory is not None:
             from amlab.assist import dataset_signature
 
@@ -260,6 +262,8 @@ class RunSession:
             return "experimenter token cap reached"
         if self.decisions >= self.s.budgets.max_experiments * 2 + 4:
             return "decision cap reached"
+        if self.reviewer_gone:
+            return "the human reviewer did not answer in time"
         return None
 
     # ------------------------------------------------------------------ experimenter
@@ -385,6 +389,8 @@ class RunSession:
                                               "note": decision.note,
                                               "reviewer": decision.reviewer})
         if not decision.approved:
+            self.refused.add(rec.experiment_id)
+            self.reviewer_gone = decision.reviewer == "timeout"
             rec.submission = "refused by the human reviewer" + (
                 f": {decision.note}" if decision.note else "")
             self.ledger.append("submission", {"experiment_id": rec.experiment_id,
@@ -492,6 +498,11 @@ class RunSession:
                 rec.submission = outcome
             self.ledger.append("submission", {"experiment_id": experiment_id,
                                               "outcome": outcome})
+            return "continue"
+        if rec.experiment_id in self.refused:
+            rec.submission = "refused: a human reviewer already refused this experiment"
+            self.ledger.append("submission", {"experiment_id": rec.experiment_id,
+                                              "outcome": rec.submission})
             return "continue"
         if self.cfg.harness:
             return self._submit_guarded(rec)

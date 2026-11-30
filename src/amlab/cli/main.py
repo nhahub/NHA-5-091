@@ -64,7 +64,27 @@ def cmd_run(args: argparse.Namespace) -> int:
                             allow_cache=args.dev_cache, assist=assist, cheap_config=cheap)
     print((Path(result.run_dir) / "scorecard.md").read_text(encoding="utf-8"))
     print((Path(result.run_dir) / "cost_report.md").read_text(encoding="utf-8"))
+    if args.client_report:
+        _client_report(Path(result.run_dir))
     return 0
+
+
+def _client_report(run_dir: Path) -> None:
+    """Results page data for the dashboard; a failure here never fails the run."""
+    from amlab.client import build_report
+
+    try:
+        build_report(run_dir)
+        print(f"client report: {run_dir / 'client' / 'report.json'}")
+    except Exception as exc:  # noqa: BLE001 - the run itself already finished
+        (run_dir / "client").mkdir(parents=True, exist_ok=True)
+        (run_dir / "client" / "report_error.txt").write_text(str(exc), encoding="utf-8")
+        print(f"client report failed: {exc}", file=sys.stderr)
+
+
+def cmd_client_report(args: argparse.Namespace) -> int:
+    _client_report(Path(args.run_dir))
+    return 0 if (Path(args.run_dir) / "client" / "report.json").exists() else 1
 
 
 def cmd_baseline(args: argparse.Namespace) -> int:
@@ -196,7 +216,13 @@ def build_parser() -> argparse.ArgumentParser:
                          help="give the Experimenter retrieved practice notes and past lessons")
     stretch.add_argument("--memory", default="runs/memory/experience.jsonl",
                          help="lesson file for --assist ('none' to disable memory)")
+    stretch.add_argument("--client-report", action="store_true",
+                         help="after the run, build the dashboard's results page data")
     r.set_defaults(func=cmd_run)
+
+    cr = sub.add_parser("client-report", help="build the results page data for a finished run")
+    cr.add_argument("--run-dir", required=True)
+    cr.set_defaults(func=cmd_client_report)
 
     b = sub.add_parser("baseline", help="run a reference configuration (C0, C0g, C1)")
     b.add_argument("--contract", required=True)

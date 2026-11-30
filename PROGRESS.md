@@ -3,6 +3,57 @@
 Log of implementation work against [docs/project.md](docs/project.md) and
 [docs/requirements.md](docs/requirements.md). Newest entries first.
 
+## 2026-11-30 - Client app: from a CSV to a model the client takes away
+
+The web app now follows a client's whole journey instead of exposing the research form.
+`/` is the client app; the previous ledger view moved to `/lab`, unchanged.
+
+### What a client can do
+
+- **Upload and health check** (`amlab.client.profile`): column types, empty cells,
+  duplicates, ID-like and date columns, a mini chart per column, plain warnings.
+- **Goal in plain words** (`amlab.client.draft`): rules draft target, metric, goal, date
+  column and columns to block (the auditor's shortcut screen, ID-like columns, after-event
+  names), each with a reason. An LLM refines the draft when configured; every field it
+  returns is validated against the data, and an invalid field keeps the rule value. Three
+  presets (C4, C3 with 4 experiments, C4 explainable) with time and token estimates taken
+  from the pilot.
+- **Live build**: experiment scores, the nine checks and a plain-language timeline, polled
+  from the ledger; an approval sheet when approval is on.
+- **Results** (`amlab.client.analysis`): verdict, promised against real score, models
+  compared, threshold slider with precision, recall and catch curve (binary) or a confusion
+  heatmap (multiclass), permutation importance on the hidden rows, what-if form, batch
+  scoring, checks, blocked columns, the run's story. Rerun and side-by-side comparison.
+- **Download** (`amlab.client.package`): model, the model's code, a standalone
+  `predict.py`, `requirements.txt`, README and a printable report (`report_html`).
+
+### Safety decisions
+
+- The model is agent-written code. The app never unpickles it: results, what-ifs and batch
+  scoring run through the sandbox `predict` task. The downloaded `predict.py` loads it on
+  the client's machine, and its README says to load only model files you trust.
+- The results page uses the run's own lockbox, rebuilt from the recorded seed and budgets.
+  A test checks that it reproduces the run's lockbox score. It is built after the run ends,
+  so nothing reaches the agent.
+
+### Fixes found while building it
+
+- **Approval loop:** after a refusal the agent resubmitted the same experiment, and each
+  15-minute timeout used more quota (the earlier demo run did this for an hour and was
+  stopped). A refused experiment can no longer be resubmitted, and a timeout ends the run
+  (end reason: the human reviewer did not answer in time). Evaluated runs never use the
+  approver, so the matrix is unaffected.
+- **ID columns:** the old contract form said ID-like columns were screened automatically.
+  The auditor flags them but does not exclude them, so the draft now proposes blocking them.
+
+### Tests
+
+`tests/integration/test_client_experience.py` covers the profile, drafting, LLM
+validation, results page, scoring, package, and the downloaded `predict.py` matching the
+sandboxed predictions. New API tests in `test_dashboard_client.py` cover upload, draft,
+presets, live view, report, what-if, batch scoring, download and rerun. Browser check on a
+scripted demo run: upload to results, light and dark mode, phone width, no console errors.
+
 ## 2026-11-30 - Stretch features, pilot and calibration, final datasets, analysis plan
 
 ### Stretch features (built outside the evaluated system)

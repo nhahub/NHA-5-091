@@ -98,3 +98,113 @@ def test_approval_round_trip(client, tmp_path):
     (folder / "exp-3.response.json").write_text(json.dumps({"approved": True}))
     assert FileApprover(folder, timeout_s=0.05, poll_s=0.01).request(
         {"experiment_id": "exp-3"}).reviewer == "timeout"
+
+
+def test_upload_profile_and_draft(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("AMLAB_CLIENT_DRAFT_AI", "0")
+    frame = make_frame(leak=0.995)
+    up = client.post("/api/client/upload",
+                     files={"file": ("My Churn!.csv", frame.to_csv(index=False), "text/csv")})
+    assert up.status_code == 200 and up.json()["name"] == "My-Churn.csv"
+    again = client.post("/api/client/upload",
+                        files={"file": ("My Churn!.csv", frame.to_csv(index=False), "text/csv")})
+    assert again.json()["name"] == "My-Churn-2.csv"  # never overwrites
+    bad = client.post("/api/client/upload", files={"file": ("x.csv", "a\n1\n", "text/csv")})
+    assert bad.status_code == 422
+    prof = client.get("/api/client/datasets/My-Churn.csv/profile").json()
+    assert prof["profile"]["n_rows"] == len(frame) and len(prof["preview"]["rows"]) == 8
+    out = client.post("/api/client/draft", json={"dataset": "My-Churn.csv",
+                                                 "prompt": "predict the label"}).json()
+    assert out["draft"]["target"] == "label" and out["supported"]
+    assert [u["column"] for u in out["draft"]["unavailable"]] == ["refund_issued"]
+    assert {p["id"] for p in out["presets"]} == {"balanced", "fast", "explainable"}
+    changed = client.post("/api/client/draft", json={"dataset": "My-Churn.csv", "prompt": "",
+                                                     "target": "segment"}).json()
+    assert changed["draft"]["task"] == "multiclass"
+
+
+def test_preset_writes_budgets_and_the_run_is_listed(client, tmp_path, monkeypatch):
+    class FakeProc:
+        pid = 7
+
+        def poll(self):
+            return None
+
+    started = {}
+    monkeypatch.setattr("apps.dashboard.app.subprocess.Popen",
+                        lambda cmd, **kw: started.setdefault("cmd", cmd) and FakeProc())
+    out = client.post("/api/client/runs", json={**FORM, "preset": "fast",
+                                                "prompt": "Who will churn?"}).json()
+    cmd = started["cmd"]
+    assert cmd[cmd.index("--config") + 1] == "C3" and "--client-report" in cmd
+    budgets = (tmp_path / "runs" / out["name"] / "budgets.yaml").read_text()
+    assert "max_experiments: 4" in budgets
+    runs = client.get("/api/client/runs").json()
+    assert runs[0]["title"] == "Who will churn?" and runs[0]["state"] == "running"
+    live = client.get(f"/api/client/runs/{out['key']}/live").json()
+    assert live["state"] == "running" and live["timeline"] == []
+    assert client.get(f"/api/client/runs/{out['key']}/report").status_code == 409
+    assert client.get("/api/client/runs/bm9wZQ/live").status_code == 404
+
+
+@pytest.mark.slow
+def test_finished_run_report_predict_score_download(client, tmp_path, monkeypatch, contract,
+                                                    budgets, executor):
+    import io
+    import zipfile
+
+    import pandas as pd
+    import yaml
+
+    from amlab.llm.providers import ScriptedClient
+    from amlab.orchestration import run_llm_config
+    from tests.helpers import GUARDED_SOURCE, decisions
+
+    data = tmp_path / "client-data" / "churn.csv"
+    contract = contract.model_copy(update={"dataset": str(data)})
+    run_dir = tmp_path / "runs" / "client" / "C4-churn-done"
+    run_dir.mkdir(parents=True)
+    (run_dir / "contract.yaml").write_text(yaml.safe_dump(contract.model_dump(mode="json")))
+    run = {"action": "run", "rationale": "boosting",
+           "spec": {"features": None, "pipeline_source": GUARDED_SOURCE}}
+    run_llm_config(contract, pd.read_csv(data), "C4", 0, run_dir=run_dir, budgets=budgets,
+                   experimenter_llm=ScriptedClient(decisions(
+                       run, {"action": "submit", "experiment_id": "exp-1", "rationale": "ok"})),
+                   critic_llm=ScriptedClient(decisions(
+                       {"decision": "approve", "concerns": [], "verification_requests": []})),
+                   executor=executor)
+    (run_dir / "client.json").write_text(json.dumps({
+        "pid": 1, "started": time.time(), "title": "Churn", "dataset": "churn.csv",
+        "request": {k: v for k, v in FORM.items()}}))
+    monkeypatch.setattr("amlab.client.analysis.make_executor", lambda d: executor)
+    key = client.get("/api/client/runs").json()[0]["key"]
+    assert client.get(f"/api/client/runs/{key}/live").json()["state"] == "finished"
+    report = client.get(f"/api/client/runs/{key}/report").json()
+    assert report["has_model"] and report["summary"]["title"] == "Churn"
+    row = {i["name"]: i["default"] for i in report["inputs"]}
+    pred = client.post(f"/api/client/runs/{key}/predict", json={"rows": [row]}).json()
+    assert set(pred["predictions"][0]["probabilities"]) == {"0", "1"}
+    bad = client.post(f"/api/client/runs/{key}/predict", json={"rows": [{"x0": 1}]})
+    assert bad.status_code == 422 and "missing columns" in bad.json()["detail"]
+    new_rows = make_frame(n=12, seed=9).drop(columns=["label"]).to_csv(index=False)
+    scored = client.post(f"/api/client/runs/{key}/score",
+                         files={"file": ("new.csv", new_rows, "text/csv")})
+    assert scored.status_code == 200 and "prediction" in scored.text.splitlines()[0]
+    zipped = client.get(f"/api/client/runs/{key}/download")
+    assert zipped.headers["content-type"] == "application/zip"
+    assert "model/predict.py" in zipfile.ZipFile(io.BytesIO(zipped.content)).namelist()
+    html = client.get(f"/api/client/runs/{key}/report.html")
+    assert html.status_code == 200 and "Trust checks" in html.text
+    started = {}
+
+    class FakeProc:
+        pid = 8
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr("apps.dashboard.app.subprocess.Popen",
+                        lambda cmd, **kw: started.setdefault("cmd", cmd) and FakeProc())
+    again = client.post(f"/api/client/runs/{key}/rerun", json={"preset": "explainable"})
+    assert again.status_code == 200 and "C4" in again.json()["name"]
+    assert client.get("/").status_code == 200 and client.get("/lab").status_code == 200
