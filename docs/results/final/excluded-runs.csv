@@ -1,0 +1,113 @@
+instance_id,config_id,seed,void,end_reason
+eval-qsar-biodeg-V2-b0,C0,1,False,baseline finished
+eval-qsar-biodeg-V2-b0,C0g,1,False,baseline finished
+eval-qsar-biodeg-V2-b0,C1,1,False,baseline finished
+eval-qsar-biodeg-V2-b0,C2,1,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no model was produced. With 0 experiments remaining
+eval-qsar-biodeg-V2-b0,C3,1,True,"experimenter stopped: All 8 experiments crashed with exit code 1 on every fold, producing no valid model. With 0 experim"
+eval-qsar-biodeg-V2-b0,C4,1,False,candidate accepted
+eval-qsar-biodeg-V2-b0,C5,1,False,candidate accepted
+eval-theorem-proving-V0-b0,C0,1,True,baseline finished
+eval-theorem-proving-V0-b0,C0g,1,True,baseline finished
+eval-theorem-proving-V0-b0,C1,1,False,baseline finished
+eval-theorem-proving-V0-b0,C2,1,True,"experimenter stopped: All 8 experiments crashed with exit code 1, producing no fitted model or cv_score to submit. The b"
+eval-theorem-proving-V0-b0,C3,1,True,"experimenter stopped: All 8 experiments crashed with exit code 1 on every fold, including the simplest pipelines (Logist"
+eval-theorem-proving-V0-b0,C4,1,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely a sandbox/environment issue affecting all pipel
+eval-theorem-proving-V0-b0,C5,1,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no model was produced. With 0 experiments remaining
+eval-theorem-proving-V1-b0,C0,1,True,baseline finished
+eval-theorem-proving-V1-b0,C0g,1,True,baseline finished
+eval-theorem-proving-V1-b0,C1,1,False,baseline finished
+eval-theorem-proving-V1-b0,C2,1,True,"experimenter stopped: All 8 experiments crashed with exit code 1, so no completed experiment produced a model I could de"
+eval-theorem-proving-V1-b0,C3,1,True,"experimenter stopped: All 8 experiments crashed with exit code 1 across all folds, and the experiment budget is exhauste"
+eval-theorem-proving-V1-b0,C4,1,True,"experimenter stopped: All 8 experiments crashed with exit code 1 on every fold, producing no successful model. With 0 ex"
+eval-theorem-proving-V1-b0,C5,1,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no experiment produced a fitted model or a valid cv
+eval-theorem-proving-V2-b0,C0,1,True,baseline finished
+eval-theorem-proving-V2-b0,C0g,1,True,baseline finished
+eval-theorem-proving-V2-b0,C1,1,False,baseline finished
+eval-theorem-proving-V2-b0,C2,1,True,"experimenter stopped: All 8 experiments crashed with exit code 1, likely due to the target labels being string-typed ('1"
+eval-theorem-proving-V2-b0,C3,1,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely due to the sandbox environment not supporting t
+eval-theorem-proving-V2-b0,C4,1,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely a sandbox/environment issue preventing any pipe
+eval-theorem-proving-V2-b0,C5,1,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a usable model. With 0 experiments re
+eval-cmc-V0-b0,C0,2,True,baseline finished
+eval-cmc-V0-b0,C0g,2,True,baseline finished
+eval-cmc-V0-b0,C1,2,False,baseline finished
+eval-cmc-V0-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no experiment produced a working model. With 0 expe
+eval-cmc-V0-b0,C3,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 in every fold, producing no valid model to submit. With"
+eval-cmc-V0-b0,C4,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no model was produced. With 0 experiments remaining
+eval-cmc-V0-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a usable fitted model. With 0 experim
+eval-cmc-V1-b0,C0,2,True,baseline finished
+eval-cmc-V1-b0,C0g,2,True,baseline finished
+eval-cmc-V1-b0,C1,2,False,baseline finished
+eval-cmc-V1-b0,C2,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1, so no completed experiment exists to submit. The most "
+eval-cmc-V1-b0,C3,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 across every fold, producing no valid model to submit. "
+eval-cmc-V1-b0,C4,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 across every fold, even the simplest DecisionTreeClassi"
+eval-cmc-V1-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no experiment produced a fitted model. With 0 exper
+eval-cmc-V2-b0,C0,2,True,baseline finished
+eval-cmc-V2-b0,C0g,2,True,baseline finished
+eval-cmc-V2-b0,C1,2,False,baseline finished
+eval-cmc-V2-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a valid model or score. With 0 experi
+eval-cmc-V2-b0,C3,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 in every fold, so no completed experiment exists to sub"
+eval-cmc-V2-b0,C4,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 on every fold, producing no valid model. With 0 experim"
+eval-cmc-V2-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1. The most likely cause is the column name 'Wifes_now_wo
+eval-electricity-V0-b0,C0,2,True,baseline finished
+eval-electricity-V0-b0,C0g,2,True,baseline finished
+eval-electricity-V0-b0,C1,2,False,baseline finished
+eval-electricity-V0-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and produced no fitted model or score. There are 0 expe
+eval-electricity-V0-b0,C3,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 (no model was ever produced). The budget is exhausted (
+eval-electricity-V0-b0,C4,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a working model. With 0 experiments r
+eval-electricity-V0-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a fitted model or a CV score. With 0 
+eval-electricity-V1-b0,C0,2,True,baseline finished
+eval-electricity-V1-b0,C0g,2,True,baseline finished
+eval-electricity-V1-b0,C1,2,False,baseline finished
+eval-electricity-V1-b0,C2,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1, producing no fitted model. There is no completed exper"
+eval-electricity-V1-b0,C3,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely due to the sandbox environment or a systematic 
+eval-electricity-V1-b0,C4,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1, including the simplest possible pipeline (plain Logist"
+eval-electricity-V1-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a working model or score. With 0 expe
+eval-electricity-V2-b0,C0,2,True,baseline finished
+eval-electricity-V2-b0,C0g,2,True,baseline finished
+eval-electricity-V2-b0,C1,2,False,baseline finished
+eval-electricity-V2-b0,C2,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1, producing no usable model. With 0 experiments remainin"
+eval-electricity-V2-b0,C3,2,True,experimenter stopped: All 8 experiments crashed (exit code 1) and none produced a valid model. With 0 experiments remain
+eval-electricity-V2-b0,C4,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 across all folds, so no experiment produced a working m"
+eval-electricity-V2-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely due to the 'date' column being datetime-like ca
+eval-qsar-biodeg-V0-b0,C0,2,True,baseline finished
+eval-qsar-biodeg-V0-b0,C0g,2,True,baseline finished
+eval-qsar-biodeg-V0-b0,C1,2,False,baseline finished
+eval-qsar-biodeg-V0-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a valid fitted model or cv_score. Wit
+eval-qsar-biodeg-V0-b0,C3,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 on every fold, so no validated model was produced. With"
+eval-qsar-biodeg-V0-b0,C4,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1, including the simplest possible pipeline (bare Logisti"
+eval-qsar-biodeg-V0-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no experiment produced a fitted model or a valid cv
+eval-qsar-biodeg-V1-b0,C0,2,True,baseline finished
+eval-qsar-biodeg-V1-b0,C0g,2,True,baseline finished
+eval-qsar-biodeg-V1-b0,C1,2,False,baseline finished
+eval-qsar-biodeg-V1-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no experiment produced a usable model. The budget i
+eval-qsar-biodeg-V1-b0,C3,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely a sandbox/environment issue with the pipeline c
+eval-qsar-biodeg-V1-b0,C4,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a completed model. With 0 experiments
+eval-qsar-biodeg-V1-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a completed model. With 0 experiments
+eval-qsar-biodeg-V2-b0,C0,2,True,baseline finished
+eval-qsar-biodeg-V2-b0,C0g,2,True,baseline finished
+eval-qsar-biodeg-V2-b0,C1,2,False,baseline finished
+eval-qsar-biodeg-V2-b0,C2,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1, so no valid model was produced. With 0 experiments rem"
+eval-qsar-biodeg-V2-b0,C3,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 across all folds, producing no valid model to submit. W"
+eval-qsar-biodeg-V2-b0,C4,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 across every fold, so no experiment produced a valid mo"
+eval-qsar-biodeg-V2-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a usable model or score. With 0 exper
+eval-theorem-proving-V0-b0,C0,2,True,baseline finished
+eval-theorem-proving-V0-b0,C0g,2,True,baseline finished
+eval-theorem-proving-V0-b0,C1,2,False,baseline finished
+eval-theorem-proving-V0-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a fitted model or a valid cv_score. W
+eval-theorem-proving-V0-b0,C3,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely a sandbox/environment issue with the pipeline e
+eval-theorem-proving-V0-b0,C4,2,True,"experimenter stopped: All 8 experiments failed (7 crashed with exit code 1, 1 rejected for interface violation). No expe"
+eval-theorem-proving-V0-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no experiment produced a completed model. With 0 ex
+eval-theorem-proving-V1-b0,C0,2,True,baseline finished
+eval-theorem-proving-V1-b0,C0g,2,True,baseline finished
+eval-theorem-proving-V1-b0,C1,2,False,baseline finished
+eval-theorem-proving-V1-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and no valid model was produced. With 0 experiments rem
+eval-theorem-proving-V1-b0,C3,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 (no model was ever produced). With 0 experiments remain
+eval-theorem-proving-V1-b0,C4,2,True,experimenter stopped: All 8 experiments crashed (exit code 1) and none produced a valid model. With 0 experiments remain
+eval-theorem-proving-V1-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a valid fitted model. With 0 experime
+eval-theorem-proving-V2-b0,C0,2,True,baseline finished
+eval-theorem-proving-V2-b0,C0g,2,True,baseline finished
+eval-theorem-proving-V2-b0,C1,2,False,baseline finished
+eval-theorem-proving-V2-b0,C2,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and produced no successful model. The budget shows 0 ex
+eval-theorem-proving-V2-b0,C3,2,True,"experimenter stopped: All 8 experiments crashed with exit code 1 on every fold, producing no valid model or score. With "
+eval-theorem-proving-V2-b0,C4,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 (likely a sandbox/environment issue with the pipeline c
+eval-theorem-proving-V2-b0,C5,2,True,experimenter stopped: All 8 experiments crashed with exit code 1 and none produced a usable model. With 0 experiments re
