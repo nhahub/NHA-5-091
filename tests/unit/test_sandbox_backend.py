@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 
 import pytest
@@ -50,6 +51,16 @@ def test_a_failing_pipeline_is_still_an_outcome(monkeypatch, tmp_path):
     fake_docker(monkeypatch, 1, b"Traceback (most recent call last): ValueError: bad input")
     outcome = DockerBackend("img").run(job_dir(tmp_path), 10, 512, 0)
     assert outcome.returncode == 1 and not outcome.timed_out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_output_folder_is_writable_for_the_container_user(monkeypatch, tmp_path):
+    fake_docker(monkeypatch, 0)
+    folder = job_dir(tmp_path)
+    (folder / "output").chmod(0o755)
+    DockerBackend("img").run(folder, 10, 512, 0)
+    assert (folder / "output").stat().st_mode & 0o777 == 0o777
+    assert (folder / "input").stat().st_mode & 0o002 == 0  # input stays read-only for others
 
 
 def test_check_reports_why_the_sandbox_is_not_usable(monkeypatch):
