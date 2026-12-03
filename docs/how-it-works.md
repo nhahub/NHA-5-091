@@ -23,9 +23,9 @@ the system so it cannot cheat without being caught:
 - every step is written to a **tamper-evident ledger**.
 
 We then **measured** whether this works with a controlled experiment on a benchmark of
-datasets with planted faults. Early result (seed 0): the agent alone handed over an
-invalid model in 8 of 8 faulty cases; with the enforced checks, 3 of 8. A second AI
-reviewer (the Critic) added no detectable gain on top.
+datasets with planted faults. Result: on faulty datasets the agent alone handed over an
+invalid model every time (1.00); with the enforced checks, 0.44 of the time. A second
+AI reviewer (the Critic) added no detectable gain on top, at almost three times the cost.
 
 ---
 
@@ -322,7 +322,8 @@ FastAPI app, kept outside `src/amlab/` so it cannot change the evaluated system.
 | `arch.md` | Architecture and isolation rules |
 | `analysis-plan.md` | Hypotheses and analysis, fixed before the main runs |
 | `file-structure.md` | Folder rules and ownership |
-| `results/interim/` | Interim report, KPI tables, paired analysis, audit sheets |
+| `results/final/` | Final report on the valid runs, KPI table, paired analysis, run filter |
+| `results/interim/` | Interim (seed 0) report and the blind audit sheets |
 | `deliverables/` | DEPI documents 01–07, presentation index, infographic |
 | `archive/` | Superseded first plan |
 

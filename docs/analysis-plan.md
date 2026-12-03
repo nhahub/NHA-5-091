@@ -110,4 +110,4 @@ injected shortcuts, not of every real-world leak.
 
 | Date | Change | Reason |
 |---|---|---|
-| | | |
+| 2026-12-03 | The final analysis uses 140 valid runs in complete blocks (seed 0, and 8 instances at seed 1) instead of 252. 92 runs are void, and 20 more are left out to keep every comparison paired. See `docs/results/final/report.md`. | Docker Desktop was down while the matrix resumed, so every sandboxed fit crashed and the runs ended without a model. They were not rerun to save the token allowance. |

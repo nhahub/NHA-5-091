@@ -31,17 +31,17 @@ present it as a replication and extension of this work, not as a claim of novelt
 
 ## 2.3 Suggested improvements
 
-From our own review of the interim results:
+From our own review of the final results:
 
 1. **More instances.** 8 faulty instances only separate large effects. More datasets, or
    more variants per dataset, would narrow the intervals.
 2. **A second backbone.** Every result is tied to Qwen 3.8 27B. Repeating the matrix with
    another model (for example a Claude model, once API access exists) would test whether the
    findings transfer.
-3. **Make the Critic cheaper or sharper.** The Critic doubles the cost of a guarded run
+3. **Make the Critic cheaper or sharper.** The Critic nearly triples the cost of a guarded run
    without a detectable gain. Options: call it only when a gate returns Suspect, or give it
    targeted checks instead of a free review.
-4. **Reduce false exclusions.** C4 dropped the legitimate strong feature in 3 of 4 clean
+4. **Reduce false exclusions.** C4 dropped the legitimate strong feature in 4 of 7 clean
    runs. A check that tests whether the feature still predicts under a group or time split
    could tell a leak from a genuinely strong signal more often than dropping it does.
 5. **Regression and time-series tasks**, which are out of scope today.

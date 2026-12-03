@@ -10,7 +10,7 @@
 | Benchmark | Every injected fault inflates CV and drops the oracle score | pytest, `amlab sanity` | `tests/benchmark/` (7) | Every push (CI) |
 | Live system | The real LLM backbone runs end to end | `amlab llm-check`, trial and pilot matrices | `configs/matrix/` | Before the main evaluation |
 | Acceptance | A client can go from CSV to downloaded model | Browser walkthrough | Web app | Before each release |
-| Ground truth | Automatic labels match human judgement | Two-reviewer blind audit, Cohen's kappa | `docs/results/interim/audit-*.csv` | After the main matrix |
+| Ground truth | Automatic labels match human judgement | Two-reviewer blind audit, Cohen's kappa | `docs/results/interim/audit-*.csv` | Sheets ready (seed 0 runs, all valid); not yet labelled |
 
 **Entry and exit criteria.** A change merges only when lint (`ruff`), type check (`mypy`)
 and the test suite pass, and coverage on harness and gates is at least 80%. The evaluation

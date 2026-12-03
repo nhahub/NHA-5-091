@@ -18,7 +18,7 @@ than repeating it.
 | 6 | Testing and quality assurance | Test plan, test cases, automated tests, bug reports | [06-testing.md](06-testing.md) |
 | 7 | Final presentation and reports | User manual | [07-user-manual.md](07-user-manual.md) |
 | 7 | | Technical documentation | [04-system-design.md](04-system-design.md), [../arch.md](../arch.md), [../requirements.md](../requirements.md) |
-| 7 | | Results report | [../results/interim/report.md](../results/interim/report.md) |
+| 7 | | Results report | [../results/final/report.md](../results/final/report.md) |
 | 7 | | Presentation and infographic | [presentation.md](presentation.md) |
 
 Detailed sources these documents draw on:

@@ -30,7 +30,7 @@ chrome --headless=new --hide-scrollbars --window-size=1920,1080 --force-device-s
 
 ## Results status
 
-The results slides use the **seed 0** cut of the main matrix (all 12 instances, 4
-configurations), with all completed runs as a check. Seeds 1 and 2 are still running
-against the provider's daily token limit; the slides will be updated when the matrix
-finishes.
+The results slides use the **final** analysis: 140 valid runs (seed 0 on all 12
+instances, and seed 1 on 8). Docker was down while the matrix resumed, so 92 runs
+ended without a model and are void; they are left out, not rerun. Details:
+[../results/final/report.md](../results/final/report.md).
