@@ -25,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -35,6 +36,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
+import amlab.settings as settings
 from amlab.contracts import GoalContract
 from amlab.contracts.goal import Constraints
 from amlab.ledger import LedgerError, read_ledger, verify_chain
@@ -107,7 +109,14 @@ def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
-app = FastAPI(title="amlab")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Load `.env` on startup, so the plain uvicorn command needs no `--env-file`."""
+    settings.load_env()
+    yield
+
+
+app = FastAPI(title="amlab", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

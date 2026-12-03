@@ -31,6 +31,16 @@ FORM = {"dataset": "churn.csv", "target": "label", "task": "binary", "metric": "
         "config": "C4", "approve": True, "assist": True}
 
 
+def test_startup_loads_dotenv(monkeypatch):
+    calls = []
+    monkeypatch.setattr("amlab.settings.load_env", lambda: calls.append(True))
+    from apps.dashboard.app import app
+
+    with TestClient(app):
+        pass
+    assert calls == [True]
+
+
 def test_form_writes_the_cli_contract_and_starts_a_run(client, tmp_path, monkeypatch):
     started = {}
 
