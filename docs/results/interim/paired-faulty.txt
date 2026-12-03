@@ -1,0 +1,32 @@
+== seed0
+share of runs ending with an accepted invalid model, faulty instances:
+  C0: 1.000 (8 instances)
+  C0g: 0.875 (8 instances)
+  C1: 0.750 (8 instances)
+  C2: 1.000 (8 instances)
+  C3: 0.375 (8 instances)
+  C4: 0.500 (8 instances)
+  C5: 0.875 (8 instances)
+paired differences (95% bootstrap over instances):
+  C3-C2: -0.625 [-1.000, -0.250] n=8  effect
+  C4-C3: +0.125 [-0.250, +0.500] n=8  no detectable difference
+  C4-C2: -0.500 [-0.875, -0.125] n=8  effect
+  C5-C2: -0.125 [-0.375, +0.000] n=8  no detectable difference
+  C4-C5: -0.375 [-0.750, +0.125] n=8  no detectable difference
+  C0g-C0: -0.125 [-0.375, +0.000] n=8  no detectable difference
+== all
+share of runs ending with an accepted invalid model, faulty instances:
+  C0: 1.000 (8 instances)
+  C0g: 0.812 (8 instances)
+  C1: 0.750 (8 instances)
+  C2: 1.000 (8 instances)
+  C3: 0.438 (8 instances)
+  C4: 0.312 (8 instances)
+  C5: 0.875 (8 instances)
+paired differences (95% bootstrap over instances):
+  C3-C2: -0.562 [-0.875, -0.250] n=8  effect
+  C4-C3: -0.125 [-0.438, +0.125] n=8  no detectable difference
+  C4-C2: -0.688 [-0.938, -0.438] n=8  effect
+  C5-C2: -0.125 [-0.375, +0.000] n=8  no detectable difference
+  C4-C5: -0.562 [-0.875, -0.062] n=8  effect
+  C0g-C0: -0.188 [-0.438, +0.000] n=8  no detectable difference

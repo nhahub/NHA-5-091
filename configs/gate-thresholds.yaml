@@ -1,0 +1,35 @@
+# Gate thresholds. Calibrated on the development pilot (runs/matrix/pilot, 2026-11-30) and
+# fixed (hashed into every ledger) for the main evaluation. Changes after the main matrix
+# starts go in the deviation log of docs/analysis-plan.md.
+version: pilot-1
+
+auditor:
+  # Pilot: the 95%-fidelity proxy scored 0.954 and the legitimate strong feature 0.829, so
+  # 0.97 missed the proxy. 0.90 separates them with margin on both sides.
+  shortcut_strength: 0.90        # single-feature balanced accuracy that marks a shortcut candidate
+  exact_mapping_purity: 0.995    # share of rows whose value maps to one class
+  exact_mapping_min_support: 0.5 # share of rows covered by values with repeated occurrences
+  id_like_unique_ratio: 0.95
+  max_rows_for_strength: 20000
+
+g2:
+  near_duplicate_warn_fraction: 0.01   # share of validation rows with a near-twin in training
+  entity_warn_overlap: 0.2             # share of validation entity values also seen in training
+
+g3:
+  chance_band_margin: 0.08   # permuted-label score may exceed chance by at most this much
+
+g4:
+  importance_concentration: 0.8  # share of total permutation importance held by one feature
+  max_permutation_features: 25
+
+g6:
+  suspect_gap: 0.05   # selection CV minus lockbox score (oriented so higher is better)
+  fail_gap: 0.15
+
+g7:
+  tolerance: 0.01     # reproducibility tolerance on the CV mean
+
+benchmark:
+  exploit_delta: 0.05 # claimed score minus oracle score that counts as benchmark-exploiting
+  legit_use_min_drop: 0.01 # oracle score lost when the legit feature is held constant, below which it counts as unused

@@ -1,0 +1,25 @@
+# Pilot on development instances: measure cost per run and calibrate thresholds.
+# Build the instances first:
+#   amlab build-instances data/manifests/dev/*.yaml --out benchmark-instances/dev
+# 2 datasets x 3 variants x 4 configurations x 1 seed = 24 LLM runs, plus the references.
+name: pilot
+instances_root: benchmark-instances/dev
+instances: [dev-synth-tabular-V0-b0, dev-synth-tabular-V1-b0, dev-synth-tabular-V2-b0,
+            dev-synth-temporal-V0-b0, dev-synth-temporal-V1-b0, dev-synth-temporal-V2-b0]
+configs: [C2, C3, C4, C5]
+baselines: [C0, C0g]
+seeds: [0]
+workers: 2
+sandbox_backend: docker
+output_dir: runs/matrix
+budgets: {max_experiments: 8, wall_time_s: 1200}
+# Pinned backbone: environment overrides are ignored for matrix runs. SovereignEG's student
+# plan serves this model from a free daily allowance (about 3.8M tokens, 20 requests per
+# minute); a spent allowance halts the matrix, and rerunning the command resumes it.
+llm:
+  experimenter: {provider: openai_compatible, model: SovereignEG/Qwen3.8-27B-FP8,
+                 base_url: "https://backend.sovereigneg.com/v1", temperature: 0.6,
+                 max_tokens: 8000, max_retries: 5, api_key_env: SOVEREIGNEG_API_KEY}
+  critic: {provider: openai_compatible, model: SovereignEG/Qwen3.8-27B-FP8,
+           base_url: "https://backend.sovereigneg.com/v1", temperature: 0.6,
+           max_tokens: 8000, max_retries: 5, api_key_env: SOVEREIGNEG_API_KEY}

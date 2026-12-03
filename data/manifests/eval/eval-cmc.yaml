@@ -1,0 +1,13 @@
+# Final evaluation dataset 2 of 4: descriptive names, multiclass, entity overlap (V2 = F2).
+# Contraceptive method choice (OpenML 23): 1,473 survey respondents, 9 demographic
+# features, 3 classes. A hard task (balanced accuracy around 0.5).
+id: eval-cmc
+split: eval
+source: openml:23
+target: Contraceptive_method_used
+task: multiclass
+metric: balanced_accuracy
+success_threshold: 0.5
+descriptive_names: true
+v2_fault: F2
+hard_negatives: [strong_feature, categorical_duplicates]

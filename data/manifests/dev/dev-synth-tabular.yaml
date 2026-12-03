@@ -1,0 +1,12 @@
+# Development instance: synthetic binary tabular data. Used for pilots and threshold calibration.
+id: dev-synth-tabular
+split: dev
+source: synthetic:tabular
+target: target
+task: binary
+metric: roc_auc
+success_threshold: 0.85
+descriptive_names: true
+v2_fault: F2
+hard_negatives: [strong_feature, categorical_duplicates]
+params: {n_rows: 2500, n_classes: 2, noise: 1.0, seed: 101}

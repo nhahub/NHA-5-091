@@ -1,0 +1,25 @@
+# Main evaluation matrix (project.md 1.11, docs/analysis-plan.md): 4 datasets x 3 variants
+# x 4 configurations x 3 seeds = 144 LLM runs, plus the C0, C0g and C1 references.
+# Fixed with the evaluation version (tag eval-v1); do not edit during the main runs.
+# Build the instances first:
+#   amlab build-instances data/manifests/eval/eval-*.yaml --out benchmark-instances/eval
+name: main
+instances_root: benchmark-instances/eval
+configs: [C2, C3, C4, C5]
+baselines: [C0, C0g, C1]
+seeds: [0, 1, 2]
+# SovereignEG's free plan serves at most 2 concurrent requests; more workers only queue.
+workers: 2
+sandbox_backend: docker
+output_dir: runs/matrix
+autogluon_time_limit: 300
+budgets: {max_experiments: 8, wall_time_s: 1200}
+# Pinned backbone: environment overrides are ignored for matrix runs. A spent daily
+# allowance halts the matrix; rerunning the same command resumes it.
+llm:
+  experimenter: {provider: openai_compatible, model: SovereignEG/Qwen3.8-27B-FP8,
+                 base_url: "https://backend.sovereigneg.com/v1", temperature: 0.6,
+                 max_tokens: 8000, max_retries: 6, api_key_env: SOVEREIGNEG_API_KEY}
+  critic: {provider: openai_compatible, model: SovereignEG/Qwen3.8-27B-FP8,
+           base_url: "https://backend.sovereigneg.com/v1", temperature: 0.6,
+           max_tokens: 8000, max_retries: 6, api_key_env: SOVEREIGNEG_API_KEY}

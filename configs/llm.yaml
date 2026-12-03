@@ -1,0 +1,46 @@
+# LLM backbone. One pinned backbone is used for both agents unless a role block overrides it.
+# Switch provider or model here (or with AMLAB_LLM_* variables in .env) without touching code.
+# API keys are never written here: `api_key_env` names the variable that holds the key.
+#
+# Note for Anthropic models: current Claude models reject sampling parameters
+# (temperature / top_p), so leave `temperature` unset and control depth with `effort`.
+default:
+  provider: anthropic
+  model: claude-opus-5-5
+  effort: medium
+  max_tokens: 8000
+  api_key_env: ANTHROPIC_API_KEY
+  timeout_s: 300
+  max_retries: 2
+
+# Role blocks may override any field, e.g. a different model for the Critic.
+experimenter: {}
+critic: {}
+
+# Stretch, interactive runs only (`amlab run --route`): routine Experimenter turns go to
+# this cheaper model; the first plan, turns after a setback and the final turns use the
+# experimenter model above. Evaluation matrices never route. `pricing` (optional, on any
+# block) only feeds the per-run cost report.
+# experimenter_cheap:
+#   provider: openai_compatible
+#   model: gpt-oss-120b
+#   base_url: https://backend.sovereigneg.com/v1
+#   api_key_env: SOVEREIGNEG_API_KEY
+#   temperature: 0.6
+#   pricing: {input_per_1m: 2.24, output_per_1m: 10.28, currency: EGP}
+
+# Example alternative (OpenAI-compatible server such as OpenAI, Ollama or vLLM):
+# default:
+#   provider: openai_compatible
+#   model: gpt-4.1
+#   base_url: https://api.openai.com/v1
+#   api_key_env: OPENAI_API_KEY
+#   temperature: 0.2
+#
+# SovereignEG (OpenAI-compatible; key in SOVEREIGNEG_API_KEY):
+# default:
+#   provider: openai_compatible
+#   model: SovereignEG/Qwen3.8-27B-FP8
+#   base_url: https://backend.sovereigneg.com/v1
+#   api_key_env: SOVEREIGNEG_API_KEY
+#   temperature: 0.6

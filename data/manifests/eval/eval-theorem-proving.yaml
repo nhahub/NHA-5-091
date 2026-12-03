@@ -1,0 +1,14 @@
+# Final evaluation dataset 4 of 4: neutral names (V1..V51), 6 classes, top-2 goal,
+# entity overlap (V2 = F2). First-order theorem proving (OpenML 1475): 6,118 problems
+# described by 51 features; the class is the best of six prover heuristics.
+id: eval-theorem-proving
+split: eval
+source: openml:1475
+target: Class
+task: multiclass
+metric: top_k_accuracy
+top_k: 2
+success_threshold: 0.7
+descriptive_names: false
+v2_fault: F2
+hard_negatives: [strong_feature]

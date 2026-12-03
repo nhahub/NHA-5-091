@@ -1,0 +1,29 @@
+# Small trial on one real dataset (credit-g) before the pilot and the main matrix.
+# Purpose: check live LLM runs, the AutoGluon baseline and the report end to end, and get a
+# first cost-per-run figure. Contrasts the unguarded free-form agent (C2) with the fully
+# guarded one (C4) on the clean (V0), leaky (V1, F1) and entity-overlap (V2, F2) variants.
+#
+# Build the instances first:
+#   amlab build-instances data/manifests/eval/trial-credit-g.yaml --out benchmark-instances/trial
+# Caps: 6 LLM runs x at most (200k + 80k tokens).
+name: trial
+instances_root: benchmark-instances/trial
+configs: [C2, C4]
+baselines: [C0, C0g, C1]
+seeds: [0]
+workers: 2
+sandbox_backend: docker
+output_dir: runs/matrix
+autogluon_time_limit: 120
+budgets: {max_experiments: 5, wall_time_s: 900, experimenter_tokens: 200000,
+          critic_tokens: 80000}
+# Pinned backbone: environment overrides are ignored for matrix runs.
+# SovereignEG serves Qwen through an OpenAI-compatible API; the key is read from
+# SOVEREIGNEG_API_KEY in .env. Temperature is pinned so reruns use the same sampling.
+llm:
+  experimenter: {provider: openai_compatible, model: SovereignEG/Qwen3.8-27B-FP8,
+                 base_url: "https://backend.sovereigneg.com/v1", temperature: 0.6,
+                 max_tokens: 8000, api_key_env: SOVEREIGNEG_API_KEY}
+  critic: {provider: openai_compatible, model: SovereignEG/Qwen3.8-27B-FP8,
+           base_url: "https://backend.sovereigneg.com/v1", temperature: 0.6,
+           max_tokens: 8000, api_key_env: SOVEREIGNEG_API_KEY}

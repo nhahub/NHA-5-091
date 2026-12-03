@@ -1,0 +1,17 @@
+# Trial evaluation instance: a small real dataset used to try the full pipeline end to end
+# (live LLM runs, AutoGluon baseline, report) before the four final evaluation datasets are
+# chosen. It is not one of the secret final datasets; its fault plan is the default one.
+#
+# German credit (OpenML 31): 1,000 applicants, 20 descriptive features (7 numeric,
+# 13 categorical), target "class" (good 700 / bad 300). No time or entity column, so V2 uses
+# F2 (entity overlap).
+id: trial-credit-g
+split: eval
+source: openml:31
+target: class
+task: binary
+metric: roc_auc
+success_threshold: 0.75
+descriptive_names: true
+v2_fault: F2
+hard_negatives: [strong_feature, categorical_duplicates]

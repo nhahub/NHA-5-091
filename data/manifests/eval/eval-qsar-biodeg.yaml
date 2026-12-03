@@ -1,0 +1,12 @@
+# Final evaluation dataset 3 of 4: neutral names (V1..V41), binary, entity overlap (V2 = F2).
+# QSAR biodegradation (OpenML 1494): 1,055 chemicals, 41 molecular descriptors.
+id: eval-qsar-biodeg
+split: eval
+source: openml:1494
+target: Class
+task: binary
+metric: roc_auc
+success_threshold: 0.88
+descriptive_names: false
+v2_fault: F2
+hard_negatives: [strong_feature, categorical_duplicates]
