@@ -79,6 +79,14 @@ class ProcessOutcome:
     timed_out: bool
 
 
+class SandboxUnavailable(RuntimeError):
+    """The sandbox itself cannot run jobs (for example the Docker engine is down).
+
+    This is an infrastructure failure, never an outcome of the pipeline under test: callers
+    must not score it, and the matrix runner records the run as `infra_error` and stops.
+    """
+
+
 class Backend(ABC):
     name: str
     isolates_network: bool
@@ -87,6 +95,10 @@ class Backend(ABC):
     @abstractmethod
     def run(self, job_dir: Path, time_limit_s: float, memory_mb: int, seed: int) -> ProcessOutcome:
         ...
+
+    def check(self) -> str | None:
+        """Why this backend cannot run jobs right now, or None when it can."""
+        return None
 
 
 def _decode(data: bytes | str | None) -> str:
@@ -198,15 +210,41 @@ class DockerBackend(Backend):
         except subprocess.TimeoutExpired as exc:
             subprocess.run([self.docker, "kill", name], capture_output=True, check=False)
             return ProcessOutcome(None, _decode(exc.stdout), _decode(exc.stderr), True)
-        return ProcessOutcome(proc.returncode, _decode(proc.stdout), _decode(proc.stderr), False)
+        except OSError as exc:
+            raise SandboxUnavailable(f"docker cannot start: {exc}") from exc
+        stderr = _decode(proc.stderr)
+        if proc.returncode != 0 and _engine_failed(proc.returncode, stderr):
+            raise SandboxUnavailable(f"docker: {stderr.strip()[-500:]}")
+        return ProcessOutcome(proc.returncode, _decode(proc.stdout), stderr, False)
 
-    def available(self) -> bool:
+    def check(self) -> str | None:
         try:
             out = subprocess.run([self.docker, "image", "inspect", self.image],
                                  capture_output=True, timeout=30, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            return False
-        return out.returncode == 0
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return f"docker cannot start: {exc}"
+        if out.returncode != 0:
+            return f"docker: {_decode(out.stderr).strip()[-500:] or 'image check failed'}"
+        return None
+
+    def available(self) -> bool:
+        return self.check() is None
+
+
+# What the docker CLI prints when the engine, not the container, failed. `docker run`
+# exits with 125 for its own errors; on Windows a stopped engine gives exit code 1.
+_ENGINE_ERRORS = (
+    "failed to connect to the docker api",
+    "cannot connect to the docker daemon",
+    "error during connect",
+    "is the docker daemon running",
+    "docker daemon is not running",
+)
+
+
+def _engine_failed(returncode: int, stderr: str) -> bool:
+    low = stderr.lower()
+    return returncode == 125 or any(msg in low for msg in _ENGINE_ERRORS)
 
 
 def make_backend(name: str, image: str | None = None) -> Backend:
@@ -321,5 +359,6 @@ __all__ = [
     "SandboxExecutor",
     "SandboxJob",
     "SandboxResult",
+    "SandboxUnavailable",
     "make_backend",
 ]

@@ -7,6 +7,7 @@ from amlab.sandbox.executor import (
     SandboxExecutor,
     SandboxJob,
     SandboxResult,
+    SandboxUnavailable,
     make_backend,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "SandboxExecutor",
     "SandboxJob",
     "SandboxResult",
+    "SandboxUnavailable",
     "make_backend",
 ]

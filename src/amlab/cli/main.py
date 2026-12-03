@@ -138,11 +138,16 @@ def cmd_sanity(args: argparse.Namespace) -> int:
 
 def cmd_matrix(args: argparse.Namespace) -> int:
     from amlab.runner import MatrixRunner, load_matrix
+    from amlab.sandbox import SandboxUnavailable
 
     runner = MatrixRunner(load_matrix(args.matrix))
-    path = runner.run(limit=args.limit)
+    try:
+        path = runner.run(limit=args.limit)
+    except SandboxUnavailable as exc:
+        print(f"matrix not started: {exc}", file=sys.stderr)
+        return 2
     print(f"results: {path}")
-    return 0
+    return 1 if runner.halted.is_set() else 0
 
 
 def cmd_report(args: argparse.Namespace) -> int:
