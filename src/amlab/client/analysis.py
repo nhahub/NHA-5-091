@@ -9,6 +9,7 @@ rebuilt from the recorded seed and budgets.
 from __future__ import annotations
 
 import json
+import math
 import shutil
 from pathlib import Path
 from typing import Any
@@ -170,10 +171,20 @@ def timeline(entries: list[dict[str, Any]], metric: str) -> list[dict[str, Any]]
             else:
                 item = {"icon": "eye", "tone": "success", "text": "The reviewer approved it."}
         elif kind == "human_approval":
+            note = str(p.get("note") or "").strip()
+            if p.get("approved"):
+                text = "You approved it."
+            elif p.get("reviewer") == "timeout":
+                text = "No answer came in time, so it counts as refused."
+            else:
+                text = "You refused it. The agent will change its approach."
             item = {"icon": "user", "tone": "success" if p.get("approved") else "warning",
-                    "text": "You approved it." if p.get("approved") else
-                    ("No answer came in time, so it counts as refused." if
-                     p.get("reviewer") == "timeout" else "You refused it.")}
+                    "text": text}
+            if note and p.get("reviewer") != "timeout":
+                item["detail"] = f"Your note: {note}"
+        elif kind == "budget_extended":
+            item = {"icon": "redo", "tone": "info",
+                    "text": "One more experiment was allowed so the agent can act on your note."}
         elif kind == "submission" and p.get("outcome") == "accepted":
             item = {"icon": "check", "tone": "success",
                     "text": f"Accepted {p.get('experiment_id')}. Training the final model."}
@@ -305,6 +316,16 @@ def _per_class(y: np.ndarray, pred: np.ndarray, classes: list[str]) -> list[dict
     return out
 
 
+def _nice_step(span: float) -> float:
+    """A slider step of 1, 2 or 5 times a power of ten, about a hundredth of the range."""
+    raw = max(span / 100, 1e-6)
+    power = 10 ** math.floor(math.log10(raw))
+    for factor in (1, 2, 5, 10):
+        if raw <= factor * power:
+            return float(f"{factor * power:.6g}")
+    return float(f"{10 * power:.6g}")
+
+
 def feature_ranges(selection: pd.DataFrame, features: list[str]) -> list[dict[str, Any]]:
     """Inputs for the what-if form: a typical row and the range of each feature."""
     out = []
@@ -318,7 +339,7 @@ def feature_ranges(selection: pd.DataFrame, features: list[str]) -> list[dict[st
             lo, mid, hi = (float(q.iloc[0]), float(q.iloc[1]), float(q.iloc[2]))
             out.append({"name": col, "kind": "integer" if integer else "number",
                         "min": lo, "max": hi, "default": round(mid, 6),
-                        "step": 1 if integer else round(max((hi - lo) / 100, 1e-6), 6),
+                        "step": 1 if integer else _nice_step(hi - lo),
                         "missing": bool(s.isna().any())})
         else:
             values = s.astype("string").dropna().value_counts().head(30).index.tolist()

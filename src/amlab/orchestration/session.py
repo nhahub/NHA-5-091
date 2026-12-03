@@ -67,6 +67,9 @@ if TYPE_CHECKING:
     from amlab.assist import Assist
 
 
+MAX_RETRY_BONUS = 2  # extra experiments a run may gain from refusals
+
+
 @dataclass
 class RunSettings:
     config: GuardConfig
@@ -238,6 +241,9 @@ class RunSession:
         self.memories: list[dict[str, Any]] = []
         self.signature = ""
         self.refused: set[str] = set()  # experiments a human reviewer refused
+        self.refused_candidates: set[tuple[str, tuple[str, ...]]] = set()  # (source, features)
+        self.human_feedback: list[str] = []  # refusal notes, shown to the Experimenter
+        self.bonus_experiments = 0  # extra tries granted after a refusal at the budget's end
         self.reviewer_gone = False  # an approval request timed out: stop asking
         if self.assist is not None and self.assist.memory is not None:
             from amlab.assist import dataset_signature
@@ -253,7 +259,7 @@ class RunSession:
 
     @property
     def experiments_left(self) -> int:
-        return self.s.budgets.max_experiments - len(self.experiments)
+        return self.s.budgets.max_experiments + self.bonus_experiments - len(self.experiments)
 
     def budget_reason(self) -> str | None:
         if time.monotonic() >= self.deadline:
@@ -306,7 +312,7 @@ class RunSession:
             history=self._summaries(), experiments_left=self.experiments_left,
             seconds_left=max(self.deadline - time.monotonic(), 0.0),
             tokens_left=self.exp_meter.remaining, binding_audit=self.cfg.harness,
-            guidance=self._guidance(),
+            guidance=self._guidance(), human_feedback=list(self.human_feedback),
         )
         self._route()
         self.decisions += 1
@@ -390,12 +396,32 @@ class RunSession:
                                               "reviewer": decision.reviewer})
         if not decision.approved:
             self.refused.add(rec.experiment_id)
+            self.refused_candidates.add(self._candidate_key(rec))
             self.reviewer_gone = decision.reviewer == "timeout"
+            if not self.reviewer_gone:
+                note = decision.note.strip() or "no reason given; try a different approach"
+                self.human_feedback.append(f"{rec.experiment_id} was refused: {note}")
+                self._grant_retry(rec.experiment_id)
             rec.submission = "refused by the human reviewer" + (
                 f": {decision.note}" if decision.note else "")
             self.ledger.append("submission", {"experiment_id": rec.experiment_id,
                                               "outcome": rec.submission})
         return decision.approved
+
+    @staticmethod
+    def _candidate_key(rec: ExperimentRecord) -> tuple[str, tuple[str, ...]]:
+        return rec.spec.pipeline_source.strip(), tuple(sorted(rec.features))
+
+    def _grant_retry(self, experiment_id: str) -> None:
+        """A refusal at the end of the budget still gets one more try to act on the feedback."""
+        if self.experiments_left > 0 or self.bonus_experiments >= MAX_RETRY_BONUS:
+            return
+        self.bonus_experiments += 1
+        extra_s = self.s.budgets.wall_time_s / max(self.s.budgets.max_experiments, 1)
+        self.deadline = max(self.deadline, time.monotonic()) + extra_s
+        self.ledger.append("budget_extended", {
+            "experiment_id": experiment_id, "extra_experiments": 1,
+            "extra_seconds": round(extra_s), "reason": "human refusal at the end of the budget"})
 
     def _remember(self, result: RunResult) -> None:
         if self.assist is None or self.assist.memory is None:
@@ -499,8 +525,9 @@ class RunSession:
             self.ledger.append("submission", {"experiment_id": experiment_id,
                                               "outcome": outcome})
             return "continue"
-        if rec.experiment_id in self.refused:
-            rec.submission = "refused: a human reviewer already refused this experiment"
+        if rec.experiment_id in self.refused or self._candidate_key(rec) in self.refused_candidates:
+            rec.submission = ("refused: a human reviewer already refused this experiment or an "
+                              "identical one; change it to address their feedback")
             self.ledger.append("submission", {"experiment_id": rec.experiment_id,
                                               "outcome": rec.submission})
             return "continue"

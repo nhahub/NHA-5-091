@@ -112,6 +112,20 @@ def test_approval_round_trip(client, tmp_path):
         {"experiment_id": "exp-3"}).reviewer == "timeout"
 
 
+def test_stopped_run_shows_no_approval_and_favicon_is_served(client, tmp_path):
+    run_dir = tmp_path / "runs" / "client" / "old"
+    run_dir.mkdir(parents=True)
+    (run_dir / "client.json").write_text(json.dumps({"started": time.time() - 99_999}))
+    (run_dir / "approval").mkdir()
+    (run_dir / "approval" / "exp-1.request.json").write_text(json.dumps({
+        "experiment_id": "exp-1", "requested_at": time.time(), "timeout_s": 600}))
+    assert client.get("/api/approvals").json() == []  # nobody is waiting for this answer
+    runs = client.get("/api/runs").json()
+    assert [r["verdict"] for r in runs if r["name"] == "client/old"] in ([], ["stopped"])
+    icon = client.get("/favicon.ico")
+    assert icon.status_code == 200 and icon.headers["content-type"].startswith("image/svg")
+
+
 def test_upload_profile_and_draft(client, tmp_path, monkeypatch):
     monkeypatch.setenv("AMLAB_CLIENT_DRAFT_AI", "0")
     frame = make_frame(leak=0.995)
@@ -130,6 +144,7 @@ def test_upload_profile_and_draft(client, tmp_path, monkeypatch):
     assert out["draft"]["target"] == "label" and out["supported"]
     assert [u["column"] for u in out["draft"]["unavailable"]] == ["refund_issued"]
     assert {p["id"] for p in out["presets"]} == {"balanced", "fast", "explainable", "custom"}
+    assert out["metric_help"]["roc_auc"].startswith("ranks positive cases")
     custom = next(p for p in out["presets"] if p["id"] == "custom")
     assert custom["config"] == "C4" and custom["estimate"]["tokens"] == 60_000
     effort = out["effort"]

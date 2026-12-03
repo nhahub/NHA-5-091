@@ -120,9 +120,30 @@ app = FastAPI(title="amlab", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.middleware("http")
+async def revalidate_static(request: Any, call_next: Any) -> Any:
+    """Make browsers check for a newer app.js or app.css instead of running a stale copy."""
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(STATIC / "app.html")
+
+
+FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+           '<rect width="32" height="32" rx="8" fill="#1F4FB8"/>'
+           '<path d="M9 22l7-13 7 13" fill="none" stroke="#fff" stroke-width="3" '
+           'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    return Response(FAVICON, media_type="image/svg+xml",
+                    headers={"Cache-Control": "max-age=86400"})
 
 
 @app.get("/lab")
@@ -156,7 +177,9 @@ def list_runs() -> list[dict[str, Any]]:
                                                 "claimed_score", "lockbox_score")}
             summary["verdict"] = (data.get("verdict") or {}).get("label")
         else:
-            summary["verdict"] = "running" if (run_dir / "client.json").exists() else None
+            # Same rule as the client app: a run with no recent activity has stopped.
+            summary["verdict"] = _run_state(run_dir) if (run_dir / "client.json").exists() \
+                else None
         out.append({"key": _key(run_dir.relative_to(root)),
                     "name": run_dir.relative_to(root).as_posix(), **summary})
     return out
@@ -282,11 +305,8 @@ def draft(req: DraftRequest) -> dict[str, Any]:
     """A contract draft from the goal in plain words; the client confirms every field."""
     _require_client_mode()
     from amlab.client import (
-        CUSTOM_PRESET,
-        PRESETS,
         complete_draft,
         effort_options,
-        estimate,
         preset_options,
         profile_dataset,
         refine_with_llm,
@@ -326,7 +346,14 @@ def draft(req: DraftRequest) -> dict[str, Any]:
         "supported": target_info is not None,
         "presets": preset_options(),
         "effort": effort_options(),
+        "metric_help": _metric_help(),
     }
+
+
+def _metric_help() -> dict[str, str]:
+    from amlab.client.draft import METRIC_EXPLAIN
+
+    return dict(METRIC_EXPLAIN)
 
 
 # --------------------------------------------------------------------------- client: runs
@@ -478,7 +505,8 @@ def _summary(run_dir: Path) -> dict[str, Any]:
         "verdict_title": (report.get("verdict") or {}).get("title"),
         "tone": (report.get("verdict") or {}).get("tone"),
         "real": card.get("lockbox_score"), "promised": card.get("claimed_score"),
-        "model": report.get("model"), "has_model": bool(report.get("has_model")),
+        "model": report.get("model") if report.get("has_model") else None,
+        "has_model": bool(report.get("has_model")),
         "minutes": round((card.get("duration_s") or 0) / 60, 1) if card else None,
     }
 
@@ -496,7 +524,7 @@ def client_runs() -> list[dict[str, Any]]:
 @app.get("/api/client/runs/{key}/live")
 def run_live(key: str) -> dict[str, Any]:
     _require_client_mode()
-    from amlab.client import live_status
+    from amlab.client import live_status, model_family
 
     run_dir = _client_run(key)
     out: dict[str, Any] = {"summary": _summary(run_dir), "approvals": []}
@@ -515,8 +543,8 @@ def run_live(key: str) -> dict[str, Any]:
 
             saved = describe_run_error(out["console"])
         out["error"] = saved
-    for req in sorted((run_dir / "approval").glob("*.request.json")) \
-            if (run_dir / "approval").is_dir() else []:
+    waiting = out["state"] == "running" and (run_dir / "approval").is_dir()
+    for req in sorted((run_dir / "approval").glob("*.request.json")) if waiting else []:
         exp = req.name.removesuffix(".request.json")
         data = _read_json(req) or {}
         if (req.parent / f"{exp}.response.json").exists():
@@ -525,6 +553,7 @@ def run_live(key: str) -> dict[str, Any]:
                                                                              0)))
         if left > 0:
             out["approvals"].append({"experiment_id": exp, "seconds_left": int(left),
+                                     "model": model_family(data.get("source")),
                                      "request": _trim(data)})
     return out
 
@@ -689,6 +718,8 @@ def pending_approvals() -> list[dict[str, Any]]:
         data = _read_json(request) or {}
         if time.time() - float(data.get("requested_at", 0)) > float(data.get("timeout_s", 0)):
             continue  # the run already counted it as refused
+        if _run_state(run_dir) != "running":
+            continue  # the run is gone: nobody is waiting for this answer
         out.append({"key": _key(run_dir.relative_to(root)),
                     "run": run_dir.relative_to(root).as_posix(), "request": _trim(data)})
     return out

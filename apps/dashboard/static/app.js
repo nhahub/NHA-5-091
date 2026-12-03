@@ -196,7 +196,8 @@
       `<div class="notice ${w.level === "warning" ? "warning" : ""}"><span class="dot"></span><div>${h(w.text)}</div></div>`).join("")
       : `<div class="notice success"><span class="dot"></span><div>No problems found in the columns themselves.</div></div>`;
     const head = draft.preview.columns.map((c) => `<th>${h(c)}</th>`).join("");
-    const rows = draft.preview.rows.map((r) => `<tr>${r.map((v) => `<td>${v === null ? '<span class="muted">empty</span>' : h(String(v).slice(0, 40))}</td>`).join("")}</tr>`).join("");
+    const cell = (v) => typeof v === "number" && !Number.isInteger(v) ? String(Number(v.toPrecision(5))) : String(v);
+    const rows = draft.preview.rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${v === null ? '<span class="muted">empty</span>' : h(cell(v).slice(0, 40))}</td>`).join("")}</tr>`).join("");
     document.getElementById("health").innerHTML = `
       <h2 class="section">${h(draft.dataset)}</h2>
       <p class="section-sub">A quick health check before any training. Nothing has been sent to the AI yet.</p>
@@ -246,6 +247,7 @@
     document.getElementById("back").addEventListener("click", () => { draft.step = "data"; newView(); });
     document.getElementById("draftBtn").addEventListener("click", async (e) => {
       draft.prompt = prompt.value.trim();
+      draft.metricChosen = false;
       const err = document.getElementById("draftError");
       if (!draft.prompt) { err.textContent = "Describe what to predict first."; err.hidden = false; return; }
       busy(e.currentTarget, true, "Drafting…");
@@ -280,6 +282,13 @@
     const others = r.columns.filter((c) => c !== f.target);
     const tr = r.target_report;
     const classes = tr ? tr.classes : [];
+    /* One wording for every metric: the drafted one keeps the reason it was picked. */
+    const metricWhy = (m) => {
+      const name = metricName(m).replace(/^./, (c) => c.toUpperCase());
+      if (m === d.metric && d.why.metric) return d.why.metric.replace(/^[a-z_ ]+:/i, `${name}:`);
+      const help = (r.metric_help || {})[m];
+      return help ? `${name}: ${help}.` : "";
+    };
     const balance = classes.map((c, i) => `<i style="width:${(c.share * 100).toFixed(2)}%;background:${["var(--blue)", "var(--violet)", "var(--green)", "var(--amber)", "var(--red)"][i % 5]}" data-tip="${h(c.label)}: ${c.count} rows (${pct(c.share, 1)})"></i>`).join("");
     view(`${stepper()}
       <p class="eyebrow">${h(draft.dataset)} · ${d.source === "ai" ? "drafted by AI from your goal" : "drafted from your data"}</p>
@@ -297,7 +306,7 @@
         <div class="card">
           <div class="field">How to judge it
             <div class="segmented" id="metric">${METRICS[f.task].map((m) => `<button type="button" data-m="${m}" aria-pressed="${m === f.metric}">${h(metricName(m))}</button>`).join("")}</div>
-            <span class="hint" id="metricWhy">${h(d.why.metric)}</span></div>
+            <span class="hint" id="metricWhy">${h(metricWhy(f.metric))}</span></div>
           <div class="field" id="topkWrap" style="margin-top:12px" ${f.metric === "top_k_accuracy" ? "" : "hidden"}>Top guesses that count
             <input type="number" id="topk" min="1" max="10" value="${f.top_k || 2}"></div>
           <label class="field" style="margin-top:16px">Goal: <span id="goalOut" class="num">${fmt(f.success_threshold, 2)}</span>
@@ -324,7 +333,7 @@
       <div class="presets" id="presets">${r.presets.map((p) => `
         <button type="button" class="preset" data-p="${p.id}" aria-pressed="${p.id === draft.preset}">
           <h3>${h(p.title)}</h3><div class="muted small">${h(p.detail)}</div>
-          <div class="meta">${effortLine(p.estimate)}</div>
+          <div class="meta">${effortLine(p.id === "custom" && r.effort.estimates[String(draft.expCap)] ? r.effort.estimates[String(draft.expCap)] : p.estimate)}</div>
         </button>`).join("")}</div>
       <div id="customSlider" style="display: ${draft.preset === 'custom' ? 'block' : 'none'}; margin-top:16px">
         <div class="card">
@@ -351,20 +360,26 @@
     }
     document.getElementById("target").addEventListener("change", async (e) => {
       e.target.disabled = true;
-      try { await runDraft(e.target.value); reviewStep(); } catch (ex) { toast(ex.message); e.target.disabled = false; }
+      const prev = { ...f, unavailable: new Set(f.unavailable) }, newTarget = e.target.value;
+      const timeCol = document.getElementById("timeCol").value, groupCol = document.getElementById("groupCol").value;
+      try {
+        await runDraft(newTarget);
+        const nf = draft.form;
+        prev.unavailable.forEach((c) => { if (c !== newTarget && c !== prev.target) nf.unavailable.add(c); });
+        nf.time_column = timeCol !== newTarget ? timeCol : "";
+        nf.group_column = groupCol !== newTarget ? groupCol : "";
+        if (draft.metricChosen && METRICS[nf.task].includes(prev.metric)) {
+          nf.metric = prev.metric; nf.success_threshold = prev.success_threshold; nf.top_k = prev.top_k;
+        }
+        reviewStep();
+      } catch (ex) { toast(ex.message); e.target.disabled = false; }
     });
     document.querySelectorAll("#metric button").forEach((b) => b.addEventListener("click", () => {
       f.metric = b.dataset.m;
       document.querySelectorAll("#metric button").forEach((x) => x.setAttribute("aria-pressed", x === b));
       document.getElementById("topkWrap").hidden = f.metric !== "top_k_accuracy";
-      const metricWhyText = {
-        roc_auc: "ranks positive cases above negative ones; fair when one class is rare.",
-        accuracy: "share of correct predictions; fine when classes are balanced",
-        balanced_accuracy: "accuracy averaged over classes, so a rare class counts as much as a common one",
-        f1_macro: "balances precision and recall across classes",
-        top_k_accuracy: "the right answer is among the model's top guesses"
-      }[b.dataset.m] || "";
-      document.getElementById("metricWhy").textContent = metricWhyText;
+      document.getElementById("metricWhy").textContent = metricWhy(f.metric);
+      draft.metricChosen = true;
     }));
     const goal = document.getElementById("goal");
     goal.addEventListener("input", () => { f.success_threshold = Number(goal.value); document.getElementById("goalOut").textContent = fmt(goal.value, 2); });
@@ -387,8 +402,10 @@
         draft.preset = "custom";
         document.querySelectorAll("#presets .preset").forEach((x) => x.setAttribute("aria-pressed", x.dataset.p === "custom" ? "true" : "false"));
         document.getElementById("expCapOut").textContent = draft.expCap;
-        document.getElementById("expCapEstimate").textContent =
-          effortLine(r.effort.estimates[String(draft.expCap)]);
+        const line = effortLine(r.effort.estimates[String(draft.expCap)]);
+        document.getElementById("expCapEstimate").textContent = line;
+        const meta = document.querySelector('#presets .preset[data-p="custom"] .meta');
+        if (meta) meta.textContent = line;
       });
     }
     document.getElementById("backGoal").addEventListener("click", () => goalStep());
@@ -434,7 +451,7 @@
       updateLive(key, s, started);
       if (s.approvals && s.approvals.length && shownApproval !== s.approvals[0].experiment_id) {
         shownApproval = s.approvals[0].experiment_id;
-        openApproval(key, s.approvals[0], () => { shownApproval = null; });
+        openApproval(key, s.approvals[0], () => { if (token === routeToken) shownApproval = null; });
       }
       if ((s.state === "finished" && (s.report_ready || s.done)) && !navigated) {
         navigated = true;
@@ -449,7 +466,7 @@
   function renderLiveShell(s) {
     const sum = s.summary;
     view(`<div class="live-head"><div class="grow">
-        <p class="eyebrow">Predicting ${h(sum.target)} · ${h(sum.dataset || "")}</p>
+        <p class="eyebrow">${[sum.target ? `Predicting ${h(sum.target)}` : "", h(sum.dataset || "")].filter(Boolean).join(" · ") || "Model run"}</p>
         <h1 class="title" style="font-size:clamp(28px,3.6vw,40px)">${h(sum.title)}</h1>
         <div class="actions"><span id="statePill"></span><span class="muted small num" id="elapsed"></span><span class="muted small num" id="tokens"></span></div>
       </div></div>
@@ -517,7 +534,8 @@
     scrim.className = "scrim";
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="apTitle">
       <p class="eyebrow">Your approval · <span id="apLeft" class="num"></span></p>
-      <h2 class="section" id="apTitle" style="margin-top:0">Accept ${h(r.experiment_id)}?</h2>
+      <h2 class="section" id="apTitle" style="margin-top:0">Accept this ${h(/model$/i.test(item.model || "model") ? (item.model || "model").toLowerCase() : `${item.model.toLowerCase()} model`)}?</h2>
+      <p class="muted small" style="margin:-8px 0 12px">Experiment ${h(r.experiment_id.replace("exp-", ""))}. Approve to finish the run with it, or refuse and tell the agent what to change.</p>
       <div class="tiles"><div class="tile"><div class="k">${h(metricName(r.metric))} (cross-validation)</div><div class="v">${fmt(r.score)}</div></div>
         <div class="tile"><div class="k">Columns used</div><div class="v">${(r.features || []).length}</div></div>
         <div class="tile"><div class="k">Checks with notes</div><div class="v">${failed.length}</div></div></div>
@@ -525,31 +543,48 @@
       ${r.critic ? `<div class="notice info" style="margin-top:12px"><span class="dot"></span><div><b>AI reviewer:</b> ${h(r.critic)}</div></div>` : ""}
       ${failed.map((g) => `<div class="notice warning"><span class="dot"></span><div>${h(g.gate)}: ${h(g.summary)}</div></div>`).join("")}
       <details style="margin-top:12px"><summary class="small">Show the training code</summary><pre class="code">${h(r.source || "")}</pre></details>
-      <label class="field" style="margin-top:14px">Note (optional)<input type="text" id="apNote" placeholder="Too complex for our team to maintain"></label>
+      <label class="field" style="margin-top:14px">What should the agent change? <span class="hint">Needed to refuse. The agent reads it before its next try.</span>
+        <textarea id="apNote" rows="2" maxlength="500" placeholder="Don't use the region column; we need a simpler model"></textarea></label>
+      <p class="error-text" id="apError" hidden></p>
       <div class="actions" style="margin-top:18px"><button class="btn primary" id="apYes">Approve</button><button class="btn danger" id="apNo">Refuse</button>
         <button class="btn ghost" id="apLater">Decide later</button></div>
-      <p class="muted small" style="margin-top:10px">If no one answers in time, it counts as refused and the run stops.</p></div>`;
+      <p class="muted small" style="margin-top:10px">If you refuse, the agent keeps working with your note in mind. If no one answers in time, it counts as refused and the run stops.</p></div>`;
     document.body.appendChild(scrim);
     const sheet = scrim.querySelector(".sheet");
-    let left = item.seconds_left;
-    const countdown = () => { left = Math.max(0, left - 1); const el = document.getElementById("apLeft"); if (el) el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`; if (!left) close(); };
-    countdown(); const cd = setInterval(countdown, 1000);
+    let left = item.seconds_left, closed = false;
+    const countdown = () => { left = Math.max(0, left - 1); const el = scrim.querySelector("#apLeft"); if (el) el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`; if (!left) close(); };
+    const cd = every(1000, countdown); countdown();
+    const esc = (e) => { if (e.key === "Escape") later(); };
+    document.addEventListener("keydown", esc);
     function close() {
-      clearInterval(cd); sheet.classList.add("leaving");
+      if (closed) return;
+      closed = true;
+      clearInterval(cd); timers.delete(cd);
+      document.removeEventListener("keydown", esc);
+      sheet.classList.add("leaving");
       setTimeout(() => scrim.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 280);
     }
-    async function answer(approved) {
+    function later() { close(); setTimeout(onClose, 30000); }
+    const note = scrim.querySelector("#apNote"), apError = scrim.querySelector("#apError");
+    note.addEventListener("input", () => { apError.hidden = true; });
+    async function answer(approved, btn) {
+      const text = note.value.trim();
+      if (!approved && !text) {
+        apError.textContent = "Tell the agent what to change, so its next try can fix it.";
+        apError.hidden = false; note.focus(); return;
+      }
+      busy(btn, true, approved ? "Approving…" : "Sending…");
       try {
-        await api("/api/approvals", { json: { key, experiment_id: r.experiment_id, approved, note: document.getElementById("apNote").value } });
-        toast(approved ? "Approved" : "Refused"); close();
-      } catch (e) { toast(e.message); }
+        await api("/api/approvals", { json: { key, experiment_id: r.experiment_id, approved, note: text } });
+        toast(approved ? "Approved. Finishing the run…" : "Refused. The agent will try again with your note.");
+        close();
+      } catch (e) { busy(btn, false); apError.textContent = e.message; apError.hidden = false; }
     }
-    document.getElementById("apYes").addEventListener("click", () => answer(true));
-    document.getElementById("apNo").addEventListener("click", () => answer(false));
-    document.getElementById("apLater").addEventListener("click", () => { close(); setTimeout(onClose, 30000); });
-    scrim.addEventListener("click", (e) => { if (e.target === scrim) { close(); setTimeout(onClose, 30000); } });
-    document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { document.removeEventListener("keydown", esc); close(); setTimeout(onClose, 30000); } });
-    document.getElementById("apYes").focus();
+    scrim.querySelector("#apYes").addEventListener("click", (e) => answer(true, e.currentTarget));
+    scrim.querySelector("#apNo").addEventListener("click", (e) => answer(false, e.currentTarget));
+    scrim.querySelector("#apLater").addEventListener("click", later);
+    scrim.addEventListener("click", (e) => { if (e.target === scrim) later(); });
+    scrim.querySelector("#apYes").focus();
   }
 
   async function rerun(key, body) {
@@ -650,17 +685,20 @@
     if (old) { old.remove(); return; }
     const menu = document.createElement("div");
     menu.id = "againMenu"; menu.className = "card";
-    menu.style.cssText = "position:absolute;z-index:30;padding:8px;min-width:240px;animation:rise .35s var(--spring)";
+    menu.style.cssText = "z-index:30;padding:8px;min-width:240px;animation:rise .35s var(--spring)";
     menu.innerHTML = `<div class="list">
       <div class="row link" data-p="">Same settings</div>
       <div class="row link" data-p="fast">Fast and cheap</div>
       <div class="row link" data-p="explainable">Must be explainable</div>
       <div class="row link" data-p="balanced">Best and safest</div>
       </div>`;
+    /* The button sits in a sticky bar: pin the menu to the viewport, just above the button. */
     const rect = anchor.getBoundingClientRect();
-    menu.style.left = `${rect.left + window.scrollX}px`;
-    menu.style.top = `${rect.top + window.scrollY - 190}px`;
+    menu.style.position = "fixed";
+    menu.style.left = `${rect.left}px`;
+    menu.style.bottom = `${window.innerHeight - rect.top + 12}px`;
     document.body.appendChild(menu);
+    menu.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 12))}px`;
     menu.querySelectorAll(".row").forEach((row) => row.addEventListener("click", () => { menu.remove(); rerun(key, row.dataset.p ? { preset: row.dataset.p } : {}); }));
     setTimeout(() => document.addEventListener("click", function off(e) { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener("click", off); } }), 0);
   }
@@ -730,6 +768,13 @@
       color: i.drop > 0 ? "var(--blue)" : "var(--fill-2)" })) });
   }
 
+  /* Show a slider value with as many decimals as its step, at most 3. */
+  function showNum(v, step) {
+    const st = Number(step) || 1;
+    const dec = st >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(st) - 1e-9));
+    return Number(v).toFixed(dec);
+  }
+
   function whatIfSection(key, r) {
     const el = document.getElementById("whatif");
     el.innerHTML = `<h2 class="section">Try a what-if</h2>
@@ -739,7 +784,7 @@
           const id = `wi${i}`;
           if (inp.kind === "category") return `<label class="field">${h(inp.name)}<select id="${id}" data-n="${h(inp.name)}">${inp.options.map((o) => `<option ${o === inp.default ? "selected" : ""}>${h(o)}</option>`).join("")}</select></label>`;
           if (inp.kind === "boolean") return `<label class="switch"><input type="checkbox" id="${id}" data-n="${h(inp.name)}" data-b="1" ${inp.default ? "checked" : ""}><div><b>${h(inp.name)}</b></div></label>`;
-          return `<label class="field">${h(inp.name)} <span class="hint num" id="${id}o">${inp.default}</span>
+          return `<label class="field">${h(inp.name)} <span class="hint num" id="${id}o">${showNum(inp.default, inp.step)}</span>
             <input type="range" id="${id}" data-n="${h(inp.name)}" min="${inp.min}" max="${inp.max}" step="${inp.step}" value="${inp.default}"></label>`;
         }).join("")}</div>
         <div><div class="prob" id="wiOut"><p class="muted">Predicting…</p></div>
@@ -766,11 +811,11 @@
       } catch (e) { if (e.name !== "AbortError" && my === seq) { out.innerHTML = `<p class="error-text">${h(e.message)}</p>`; out.style.opacity = "1"; } }
     };
     document.querySelectorAll("#wiForm [data-n]").forEach((x) => {
-      x.addEventListener("input", () => { const o = document.getElementById(`${x.id}o`); if (o) o.textContent = Number(x.value).toFixed(x.step >= 1 ? 0 : 3); });
+      x.addEventListener("input", () => { const o = document.getElementById(`${x.id}o`); if (o) o.textContent = showNum(x.value, x.step); });
       x.addEventListener("change", run);
     });
     document.getElementById("wiReset").addEventListener("click", () => {
-      r.inputs.forEach((inp, i) => { const x = document.getElementById(`wi${i}`); if (inp.kind === "boolean") x.checked = !!inp.default; else x.value = inp.default; const o = document.getElementById(`wi${i}o`); if (o) o.textContent = inp.default; });
+      r.inputs.forEach((inp, i) => { const x = document.getElementById(`wi${i}`); if (inp.kind === "boolean") x.checked = !!inp.default; else x.value = inp.default; const o = document.getElementById(`wi${i}o`); if (o) o.textContent = showNum(inp.default, inp.step); });
       run();
     });
     run();
