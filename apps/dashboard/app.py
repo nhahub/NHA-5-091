@@ -392,10 +392,6 @@ def _start(req: ClientRunRequest) -> dict[str, Any]:
         budget_overrides = effort_budgets(req.max_experiments)
     elif req.max_experiments is not None:
         raise HTTPException(422, "max_experiments is only allowed with the custom preset")
-    elif req.preset == "thorough":
-        # Legacy: rerun an old "thorough" run as custom 16
-        preset = {"config": "C4", "interpretable_only": False}
-        budget_overrides = effort_budgets(16)
     if preset:
         req = req.model_copy(update={"config": preset["config"],
                                      "interpretable_only": req.interpretable_only
@@ -421,11 +417,11 @@ def _start(req: ClientRunRequest) -> dict[str, Any]:
     cmd = [sys.executable, "-m", "amlab.cli.main", "run", "--contract", str(contract_path),
            "--config", req.config, "--seed", str(req.seed), "--run-dir", str(run_dir),
            "--client-report"]
-    if budget_overrides:
-        budgets = Budgets.load(**budget_overrides)
-        values = {k: getattr(budgets, k) for k in budgets.__dataclass_fields__ if k != "extra"}
-        (run_dir / "budgets.yaml").write_text(yaml.safe_dump(values), encoding="utf-8")
-        cmd += ["--budgets", str(run_dir / "budgets.yaml")]
+    # Always write budgets.yaml to set max_experiments correctly for live status
+    budgets = Budgets.load(**(budget_overrides or {}))
+    values = {k: getattr(budgets, k) for k in budgets.__dataclass_fields__ if k != "extra"}
+    (run_dir / "budgets.yaml").write_text(yaml.safe_dump(values), encoding="utf-8")
+    cmd += ["--budgets", str(run_dir / "budgets.yaml")]
     if req.route:
         cmd.append("--route")
     if req.assist:

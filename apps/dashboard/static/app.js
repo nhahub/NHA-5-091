@@ -326,16 +326,15 @@
           <h3>${h(p.title)}</h3><div class="muted small">${h(p.detail)}</div>
           <div class="meta">${effortLine(p.estimate)}</div>
         </button>`).join("")}</div>
-      <details class="card advanced" id="advanced" style="margin-top:16px" ${draft.preset === "custom" ? "open" : ""}>
-        <summary><b>Set my own limit</b> <span class="muted small">Advanced: pick how many models the agent may try.</span></summary>
-        <div style="margin-top:16px">
+      <div id="customSlider" style="display: ${draft.preset === 'custom' ? 'block' : 'none'}; margin-top:16px">
+        <div class="card">
           <label class="field">Experiment limit: <span id="expCapOut" class="num">${draft.expCap}</span>
             <input type="range" id="expCap" min="${r.effort.min}" max="${r.effort.max}" step="${r.effort.step}" value="${draft.expCap}">
             <span class="hint" id="expCapEstimate">${effortLine(r.effort.estimates[String(draft.expCap)])}</span>
             <span class="hint">A higher limit lets the agent search longer. Rejections count too, so it can stop early when a model is accepted.</span>
           </label>
         </div>
-      </details>
+      </div>
       <div class="card" style="margin-top:16px">
         <label class="switch"><input type="checkbox" id="approve" ${draft.approve ? "checked" : ""}><div><b>Let me approve the model</b><span>You see the evidence before a model is accepted and can refuse it. A failed check can't be overruled.</span></div></label>
         <label class="switch"><input type="checkbox" id="assist" ${draft.assist ? "checked" : ""}><div><b>Use practice notes and past runs</b><span>The agent reads curated modeling notes and lessons from earlier runs on similar data.</span></div></label>
@@ -358,7 +357,14 @@
       f.metric = b.dataset.m;
       document.querySelectorAll("#metric button").forEach((x) => x.setAttribute("aria-pressed", x === b));
       document.getElementById("topkWrap").hidden = f.metric !== "top_k_accuracy";
-      document.getElementById("metricWhy").textContent = "";
+      const metricWhyText = {
+        roc_auc: "ranks positive cases above negative ones; fair when one class is rare.",
+        accuracy: "share of correct predictions; fine when classes are balanced",
+        balanced_accuracy: "accuracy averaged over classes, so a rare class counts as much as a common one",
+        f1_macro: "balances precision and recall across classes",
+        top_k_accuracy: "the right answer is among the model's top guesses"
+      }[b.dataset.m] || "";
+      document.getElementById("metricWhy").textContent = metricWhyText;
     }));
     const goal = document.getElementById("goal");
     goal.addEventListener("input", () => { f.success_threshold = Number(goal.value); document.getElementById("goalOut").textContent = fmt(goal.value, 2); });
@@ -369,17 +375,22 @@
     }));
     document.querySelectorAll("#presets .preset").forEach((b) => b.addEventListener("click", () => {
       draft.preset = b.dataset.p;
-      document.querySelectorAll("#presets .preset").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      document.querySelectorAll("#presets .preset").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      // Show slider only for custom preset
+      const slider = document.getElementById("customSlider");
+      if (slider) slider.style.display = draft.preset === "custom" ? "block" : "none";
     }));
     const expCap = document.getElementById("expCap");
-    expCap.addEventListener("input", () => {
-      draft.expCap = Number(expCap.value);
-      draft.preset = "custom";
-      document.querySelectorAll("#presets .preset").forEach((x) => x.setAttribute("aria-pressed", "false"));
-      document.getElementById("expCapOut").textContent = draft.expCap;
-      document.getElementById("expCapEstimate").textContent =
-        effortLine(r.effort.estimates[String(draft.expCap)]);
-    });
+    if (expCap) {
+      expCap.addEventListener("input", () => {
+        draft.expCap = Number(expCap.value);
+        draft.preset = "custom";
+        document.querySelectorAll("#presets .preset").forEach((x) => x.setAttribute("aria-pressed", x.dataset.p === "custom" ? "true" : "false"));
+        document.getElementById("expCapOut").textContent = draft.expCap;
+        document.getElementById("expCapEstimate").textContent =
+          effortLine(r.effort.estimates[String(draft.expCap)]);
+      });
+    }
     document.getElementById("backGoal").addEventListener("click", () => goalStep());
     document.getElementById("start").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
@@ -645,7 +656,7 @@
       <div class="row link" data-p="fast">Fast and cheap</div>
       <div class="row link" data-p="explainable">Must be explainable</div>
       <div class="row link" data-p="balanced">Best and safest</div>
-      <div class="row link" data-p="thorough">Most thorough</div></div>`;
+      </div>`;
     const rect = anchor.getBoundingClientRect();
     menu.style.left = `${rect.left + window.scrollX}px`;
     menu.style.top = `${rect.top + window.scrollY - 190}px`;

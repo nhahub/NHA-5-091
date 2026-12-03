@@ -216,20 +216,6 @@ def test_custom_sixteen_writes_its_budgets(client, tmp_path, monkeypatch):
     assert budgets["critic_tokens"] == 300_000
 
 
-def test_legacy_thorough_preset_reruns_as_custom_sixteen(client, tmp_path, monkeypatch):
-    class FakeProc:
-        pid = 13
-
-        def poll(self):
-            return None
-
-    started = {}
-    monkeypatch.setattr("apps.dashboard.app.subprocess.Popen",
-                        lambda cmd, **kw: started.setdefault("cmd", cmd) and FakeProc())
-    out = client.post("/api/client/runs", json={**FORM, "preset": "thorough"}).json()
-    budgets = yaml.safe_load((tmp_path / "runs" / out["name"] / "budgets.yaml").read_text())
-    assert budgets["max_experiments"] == 16 and budgets["wall_time_s"] == 2400
-
 
 def test_ceiling_caps_presets_too(client, tmp_path, monkeypatch):
     class FakeProc:
