@@ -49,6 +49,8 @@ def build_assist(args: argparse.Namespace, run_dir: Path):
 def cmd_run(args: argparse.Namespace) -> int:
     import pandas as pd
 
+    from amlab.client.errors import describe_run_error
+    from amlab.llm import LLMUnavailable
     from amlab.orchestration import load_contract, load_dataset, run_llm_config
     from amlab.settings import Budgets, runs_dir
 
@@ -59,9 +61,16 @@ def cmd_run(args: argparse.Namespace) -> int:
     run_dir = Path(args.run_dir) if args.run_dir else (
         runs_dir() / f"{args.config.upper()}-s{args.seed}-{stamp}")
     assist, cheap = build_assist(args, run_dir)
-    result = run_llm_config(contract, data, args.config, args.seed, budgets=budgets,
-                            llm_config_path=args.llm_config, run_dir=run_dir,
-                            allow_cache=args.dev_cache, assist=assist, cheap_config=cheap)
+    try:
+        result = run_llm_config(contract, data, args.config, args.seed, budgets=budgets,
+                                llm_config_path=args.llm_config, run_dir=run_dir,
+                                allow_cache=args.dev_cache, assist=assist, cheap_config=cheap)
+    except LLMUnavailable as exc:
+        info = describe_run_error(exc)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "run_error.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+        print(f"amlab: {info['title']}. {info['message']}", file=sys.stderr)
+        return 2
     print((Path(result.run_dir) / "scorecard.md").read_text(encoding="utf-8"))
     print((Path(result.run_dir) / "cost_report.md").read_text(encoding="utf-8"))
     if args.client_report:

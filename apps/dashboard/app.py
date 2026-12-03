@@ -130,6 +130,12 @@ def lab() -> FileResponse:
     return FileResponse(STATIC / "lab.html")
 
 
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Liveness probe for a reverse proxy or process manager."""
+    return {"status": "ok"}
+
+
 # --------------------------------------------------------------------------- research view
 
 
@@ -276,9 +282,12 @@ def draft(req: DraftRequest) -> dict[str, Any]:
     """A contract draft from the goal in plain words; the client confirms every field."""
     _require_client_mode()
     from amlab.client import (
+        CUSTOM_PRESET,
         PRESETS,
         complete_draft,
+        effort_options,
         estimate,
+        preset_options,
         profile_dataset,
         refine_with_llm,
         rule_draft,
@@ -315,8 +324,8 @@ def draft(req: DraftRequest) -> dict[str, Any]:
         "draft": result, "draft_tokens": tokens, "target_report": target_info,
         "columns": [c["name"] for c in profile["columns"]],
         "supported": target_info is not None,
-        "presets": [{"id": k, **{f: v[f] for f in ("title", "detail", "config")},
-                     "estimate": estimate(k)} for k, v in PRESETS.items()],
+        "presets": preset_options(),
+        "effort": effort_options(),
     }
 
 
@@ -343,6 +352,7 @@ class ClientRunRequest(BaseModel):
     assist: bool = False
     approve: bool = False
     preset: str | None = None
+    max_experiments: int | None = Field(default=None, ge=1)
     prompt: str = Field(default="", max_length=2000)
     title: str = Field(default="", max_length=120)
 
@@ -367,13 +377,36 @@ def _contract(req: ClientRunRequest, dataset: Path) -> GoalContract:
 
 
 def _start(req: ClientRunRequest) -> dict[str, Any]:
-    from amlab.client import PRESETS
+    from amlab.client import PRESETS, effort_budgets, max_experiments_ceiling
+    from amlab.settings import Budgets
 
     preset = PRESETS.get(req.preset or "")
+    budget_overrides: dict[str, Any] | None = None
+    if req.preset == "custom":
+        if req.max_experiments is None:
+            raise HTTPException(422, "max_experiments is required with the custom preset")
+        ceiling = max_experiments_ceiling()
+        if not 4 <= req.max_experiments <= ceiling:
+            raise HTTPException(422, f"max_experiments must be between 4 and {ceiling}")
+        preset = {"config": "C4", "interpretable_only": False}
+        budget_overrides = effort_budgets(req.max_experiments)
+    elif req.max_experiments is not None:
+        raise HTTPException(422, "max_experiments is only allowed with the custom preset")
+    elif req.preset == "thorough":
+        # Legacy: rerun an old "thorough" run as custom 16
+        preset = {"config": "C4", "interpretable_only": False}
+        budget_overrides = effort_budgets(16)
     if preset:
         req = req.model_copy(update={"config": preset["config"],
                                      "interpretable_only": req.interpretable_only
                                      or preset["interpretable_only"]})
+        if not budget_overrides:
+            budget_overrides = preset["budgets"] or None
+        # The operator ceiling caps presets too, not only the advanced control.
+        cap = (budget_overrides or {}).get("max_experiments") or Budgets.load().max_experiments
+        ceiling = max_experiments_ceiling()
+        if cap > ceiling:
+            budget_overrides = effort_budgets(ceiling)
     contract = _contract(req, _dataset_path(req.dataset))
     run_id = f"{req.config}-{Path(req.dataset).stem}-{time.strftime('%Y%m%dT%H%M%S')}"
     run_dir = runs_root() / "client" / run_id
@@ -388,10 +421,8 @@ def _start(req: ClientRunRequest) -> dict[str, Any]:
     cmd = [sys.executable, "-m", "amlab.cli.main", "run", "--contract", str(contract_path),
            "--config", req.config, "--seed", str(req.seed), "--run-dir", str(run_dir),
            "--client-report"]
-    if preset and preset["budgets"]:
-        from amlab.settings import Budgets
-
-        budgets = Budgets.load(**preset["budgets"])
+    if budget_overrides:
+        budgets = Budgets.load(**budget_overrides)
         values = {k: getattr(budgets, k) for k in budgets.__dataclass_fields__ if k != "extra"}
         (run_dir / "budgets.yaml").write_text(yaml.safe_dump(values), encoding="utf-8")
         cmd += ["--budgets", str(run_dir / "budgets.yaml")]
@@ -482,6 +513,12 @@ def run_live(key: str) -> dict[str, Any]:
         log = run_dir / "console.log"
         out["console"] = log.read_text(encoding="utf-8", errors="replace")[-2000:] \
             if log.exists() else ""
+        saved = _read_json(run_dir / "run_error.json")
+        if not isinstance(saved, dict):
+            from amlab.client import describe_run_error
+
+            saved = describe_run_error(out["console"])
+        out["error"] = saved
     for req in sorted((run_dir / "approval").glob("*.request.json")) \
             if (run_dir / "approval").is_dir() else []:
         exp = req.name.removesuffix(".request.json")
@@ -603,6 +640,7 @@ async def run_score(key: str, file: UploadFile = File(...)) -> Response:  # noqa
 class RerunRequest(BaseModel):
     dataset: str | None = None
     preset: str | None = None
+    max_experiments: int | None = Field(default=None, ge=1)
 
 
 @app.post("/api/client/runs/{key}/rerun")
@@ -618,6 +656,11 @@ def rerun(key: str, req: RerunRequest) -> dict[str, Any]:
         update["dataset"] = req.dataset
     if req.preset:
         update["preset"] = req.preset
+        update["interpretable_only"] = False
+        update["max_experiments"] = None
+    if req.max_experiments is not None:
+        update["preset"] = "custom"
+        update["max_experiments"] = req.max_experiments
         update["interpretable_only"] = False
     return _start(base.model_copy(update=update))
 

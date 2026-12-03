@@ -9,6 +9,7 @@ the client confirms or edits each field first.
 from __future__ import annotations
 
 import json
+import os
 import re
 from typing import Any
 
@@ -41,19 +42,87 @@ PRESETS: dict[str, dict[str, Any]] = {
                     "budgets": {}, "detail": "Only models a person can read: linear models "
                                              "and shallow trees."},
 }
-# Pilot means (dev instances, Qwen backbone): tokens and minutes per run.
+CUSTOM_PRESET = {"id": "custom", "title": "Set my own limit", "config": "C4",
+                 "detail": "Choose how many models the agent may try."}
+# Pilot means (dev instances, Qwen backbone): tokens and minutes per run of 8 experiments.
 ESTIMATES = {"C3": (14_000, 2.2), "C4": (30_000, 5.0), "C2": (7_000, 1.2), "C5": (20_000, 3.1)}
 DAILY_ALLOWANCE_TOKENS = 3_840_000
+CONFIG_EXPERIMENTS = 8
+# A custom limit is deliberately bounded. The ceiling can be raised by the self-hoster.
+EFFORT_MIN = 4
+EFFORT_MAX = 40
+EFFORT_STEP = 4
+EFFORT_DEFAULT = 16
+WALL_TIME_PER_EXPERIMENT_S = 150
+EXPERIMENTER_TOKENS_PER_EXPERIMENT = 50_000
+CRITIC_TOKENS_PER_EXPERIMENT = 18_750
 
 
-def estimate(preset: str) -> dict[str, Any]:
-    p = PRESETS.get(preset, PRESETS["balanced"])
-    tokens, minutes = ESTIMATES.get(p["config"], (30_000, 5.0))
-    if p["budgets"].get("max_experiments"):
-        tokens, minutes = int(tokens * 0.7), minutes * 0.7
+def max_experiments_ceiling() -> int:
+    """The most experiments a client may request; operators can raise it."""
+    try:
+        value = int(os.environ.get("AMLAB_MAX_EXPERIMENTS", EFFORT_MAX))
+    except ValueError:
+        value = EFFORT_MAX
+    return max(EFFORT_MIN, value)
+
+
+def effort_budgets(max_experiments: int) -> dict[str, int]:
+    """Derive every coupled cap from one experiment limit, so they stay consistent."""
+    return {
+        "max_experiments": max_experiments,
+        "wall_time_s": max_experiments * WALL_TIME_PER_EXPERIMENT_S,
+        "experimenter_tokens": max(200_000,
+                                   max_experiments * EXPERIMENTER_TOKENS_PER_EXPERIMENT),
+        "critic_tokens": max(150_000, max_experiments * CRITIC_TOKENS_PER_EXPERIMENT),
+    }
+
+
+def _estimate_values(config: str, experiments: int) -> tuple[int, float]:
+    tokens, minutes = ESTIMATES.get(config, (30_000, 5.0))
+    tokens = int(round(tokens * experiments / CONFIG_EXPERIMENTS))
+    return tokens, minutes * experiments / CONFIG_EXPERIMENTS
+
+
+def estimate(preset: str, max_experiments: int | None = None) -> dict[str, Any]:
+    if max_experiments is not None:
+        tokens, minutes = _estimate_values("C4", max_experiments)
+        wall_s = max_experiments * WALL_TIME_PER_EXPERIMENT_S
+    else:
+        p = PRESETS.get(preset, PRESETS["balanced"])
+        n = p["budgets"].get("max_experiments") or CONFIG_EXPERIMENTS
+        tokens, minutes = _estimate_values(p["config"], n)
+        wall_s = p["budgets"].get("wall_time_s", 1200)
+    # The upper bound is the run's own time cap plus room for the final lockbox, report and package.
     return {"tokens": tokens, "minutes_low": round(minutes * 0.6, 1),
-            "minutes_high": round(minutes * 2.0, 1),
+            "minutes_high": round(max(minutes * 2.0, wall_s / 60 + 5), 1),
             "allowance_share": round(tokens / DAILY_ALLOWANCE_TOKENS, 4)}
+
+
+def effort_options() -> dict[str, Any]:
+    """Bounded choices for the custom card, with an estimate for each value."""
+    ceiling = max_experiments_ceiling()
+    return {
+        "min": EFFORT_MIN,
+        "max": ceiling,
+        "step": EFFORT_STEP,
+        "default": min(EFFORT_DEFAULT, ceiling),
+        "estimates": {str(n): estimate("balanced", n)
+                      for n in range(EFFORT_MIN, ceiling + 1)},
+    }
+
+
+def preset_options() -> list[dict[str, Any]]:
+    """The effort cards, with the custom limit as a fourth first-class choice."""
+    options = [{"id": key, "title": value["title"], "detail": value["detail"],
+                "config": value["config"], "estimate": estimate(key)}
+               for key, value in PRESETS.items()]
+    options.append({**CUSTOM_PRESET,
+                    "detail": f"Choose how many models the agent may try, from "
+                              f"{EFFORT_MIN} to {max_experiments_ceiling()}.",
+                    "estimate": estimate("balanced",
+                                         min(EFFORT_DEFAULT, max_experiments_ceiling()))})
+    return options
 
 
 def _words(text: str) -> set[str]:
@@ -249,5 +318,6 @@ def refine_with_llm(llm: LLMClient, data: pd.DataFrame, prompt: str, profile: di
     return out, tokens
 
 
-__all__ = ["ESTIMATES", "PRESETS", "complete_draft", "estimate", "guess_target",
+__all__ = ["ESTIMATES", "PRESETS", "complete_draft", "effort_budgets", "effort_options",
+           "estimate", "guess_target", "max_experiments_ceiling", "preset_options",
            "refine_with_llm", "rule_draft"]
