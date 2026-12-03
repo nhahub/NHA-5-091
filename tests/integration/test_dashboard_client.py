@@ -62,6 +62,10 @@ def test_form_writes_the_cli_contract_and_starts_a_run(client, tmp_path, monkeyp
     cmd = started["cmd"]
     assert cmd[1:4] == ["-m", "amlab.cli.main", "run"]
     assert "--assist" in cmd and cmd[cmd.index("--approve") + 1] == "file"
+    assert cmd[cmd.index("--approval-timeout") + 1] == "1800"  # 30 minutes to decide
+    from apps.dashboard.app import APPROVAL_TIMEOUT_S, STALL_S
+
+    assert STALL_S > APPROVAL_TIMEOUT_S  # a run waiting for an answer never looks stalled
     assert "--route" not in cmd
     assert json.loads((run_dir / "client.json").read_text())["pid"] == 4242
     status = client.get(f"/api/client/console/{out['name']}").json()
