@@ -204,6 +204,11 @@ class DockerBackend(Backend):
     def run(self, job_dir: Path, time_limit_s: float, memory_mb: int, seed: int) -> ProcessOutcome:
         name = f"amlab-{uuid.uuid4().hex[:12]}"
         cmd = self.command(job_dir, memory_mb, seed, name)
+        # The container runs as nobody (65534), not as the host user who owns the job folder.
+        # On Linux the bind-mounted output folder keeps its host mode, so it must be writable
+        # for that user, or the runner cannot write predictions or even error.json. The folder
+        # is private to this job; the input folder stays read-only.
+        os.chmod(job_dir / "output", 0o777)  # noqa: S103
         try:
             proc = subprocess.run(cmd, capture_output=True, timeout=time_limit_s + 30,
                                   stdin=subprocess.DEVNULL, check=False)
