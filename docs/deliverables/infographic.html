@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>amlab infographic · DEPI Agentic and Generative AI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+  :root { --ink:#0E1F45; --soft:#475066; --muted:#7C869B; --paper:#F6F7FB; --line:#DCE2EE;
+          --blue:#1F4FB8; --purple:#5B3FA8; --cyan:#0B7E8C; --orange:#C9581A; --green:#1F7A50; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { width:1920px; height:1080px; background:var(--paper); font-family:Inter, Arial, sans-serif; color:var(--ink); overflow:hidden; }
+  .top { height:72px; background:var(--ink); display:flex; align-items:center; justify-content:space-between; padding:0 64px; }
+  .top p { color:#F3F5FA; font-size:20px; font-weight:600; letter-spacing:2.5px; }
+  .top p.track { color:#8FD3DC; letter-spacing:0.5px; font-weight:500; }
+  .wrap { padding:40px 64px 0; }
+  h1 { font-family:'Space Grotesk', Arial, sans-serif; font-size:54px; font-weight:700; letter-spacing:-1px; line-height:1.05; }
+  .sub { font-size:23px; color:var(--soft); margin-top:10px; }
+  .road { position:relative; display:flex; gap:22px; margin-top:40px; }
+  .road::before { content:""; position:absolute; left:40px; right:80px; top:36px; height:4px;
+                  background:linear-gradient(90deg,var(--orange),var(--blue),var(--purple),var(--cyan),var(--blue),var(--green)); border-radius:2px; }
+  .step { flex:1; position:relative; display:flex; flex-direction:column; align-items:flex-start; }
+  .badge { width:76px; height:76px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:#fff; border:4px solid var(--c); z-index:1; }
+  .badge svg { width:38px; height:38px; stroke:var(--c); fill:none; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  .card { margin-top:18px; background:#fff; border-radius:18px; padding:22px 22px 20px; box-shadow:0 4px 18px rgba(14,31,69,.08); border-top:6px solid var(--c); width:100%; height:384px; }
+  .k { font-size:15px; font-weight:600; letter-spacing:2px; color:var(--c); }
+  .card h2 { font-family:'Space Grotesk', Arial, sans-serif; font-size:27px; font-weight:600; line-height:1.15; margin:6px 0 12px; }
+  .card li { font-size:17.5px; line-height:1.4; color:var(--soft); margin-left:18px; margin-bottom:6px; }
+  .card b { color:var(--ink); }
+  .big { font-family:'Space Grotesk', Arial, sans-serif; font-size:40px; font-weight:700; color:var(--c); line-height:1; }
+  .bottom { display:flex; gap:22px; margin-top:32px; }
+  .panel { background:#fff; border-radius:18px; padding:20px 24px; box-shadow:0 4px 18px rgba(14,31,69,.08); }
+  .panel .k { color:var(--blue); margin-bottom:12px; }
+  .pills { display:flex; flex-wrap:wrap; gap:9px; }
+  .pill { font-size:16px; font-weight:500; padding:6px 14px; border-radius:999px; background:#EAEEF6; color:var(--ink); }
+  .tl { display:flex; gap:0; }
+  .ph { flex:1; padding:0 10px; border-left:3px solid var(--line); }
+  .ph:first-child { border-left:none; padding-left:0; }
+  .ph p { font-size:15.5px; color:var(--soft); line-height:1.35; }
+  .ph .d { font-size:14px; font-weight:600; color:var(--purple); letter-spacing:1px; }
+  .ph .n { font-family:'Space Grotesk', Arial, sans-serif; font-size:19px; font-weight:600; color:var(--ink); margin:2px 0 4px; }
+  .foot { position:absolute; left:64px; right:64px; bottom:18px; display:flex; justify-content:space-between; font-size:15px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="top"><p>DEPI · DIGITAL EGYPT PIONEERS INITIATIVE</p><p class="track">Track: Agentic and Generative AI</p></div>
+<div class="wrap">
+  <h1>amlab: an ML agent whose results you can trust</h1>
+  <p class="sub">An agentic ML experimentation platform with validity by construction, and a controlled experiment that measures whether it works.</p>
+
+  <div class="road">
+    <div class="step" style="--c:var(--orange)">
+      <div class="badge"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg></div>
+      <div class="card"><p class="k">01 · PROBLEM</p><h2>High scores can be fake</h2>
+        <ul><li>An AI agent optimising a score falls into <b>target leaks</b>, duplicate rows, time leaks and tampering</li><li>None of these show in the accuracy number</li><li>Example: agent alone claimed <b>0.90</b>, real score <b>0.36</b></li></ul></div>
+    </div>
+    <div class="step" style="--c:var(--blue)">
+      <div class="badge"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></div>
+      <div class="card"><p class="k">02 · IDEA</p><h2>Validity by construction</h2>
+        <ul><li>The agent is <b>untrusted</b>: its code runs in a sealed sandbox</li><li><b>Software decides</b>, not the AI: no LLM can overturn a Fail</li><li>Everything goes to a <b>tamper-evident ledger</b></li></ul></div>
+    </div>
+    <div class="step" style="--c:var(--purple)">
+      <div class="badge"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v2h11v-2M12 12v2"/></svg></div>
+      <div class="card"><p class="k">03 · AI COMPONENTS</p><h2>Two LLM agents</h2>
+        <ul><li><b>Experimenter</b> writes the ML pipeline and decides refine, submit or stop</li><li><b>Critic</b> reviews the evidence, can veto, cannot see the builder's reasoning</li><li>LangGraph loop · Qwen 3.8 27B</li></ul></div>
+    </div>
+    <div class="step" style="--c:var(--cyan)">
+      <div class="badge"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 9v11"/></svg></div>
+      <div class="card"><p class="k">04 · ARCHITECTURE</p><h2>Deterministic guards</h2>
+        <ul><li><b>Docker sandbox</b>: no network, no hidden rows, predictions only</li><li><b>9 gates G0–G8</b> and a gatekeeper set the verdict</li><li>One-shot <b>lockbox</b>; hash-chained JSONL <b>ledger</b></li></ul></div>
+    </div>
+    <div class="step" style="--c:var(--blue)">
+      <div class="badge"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/></svg></div>
+      <div class="card"><p class="k">05 · EVALUATION</p><h2>Benchmark with planted faults</h2>
+        <ul><li>4 OpenML datasets × 3 variants, faults F1–F3, clean <b>oracle</b> sets</li><li>C2 agent · C3 +harness · C4 +Critic · C5 Critic only</li><li><b>144 LLM runs</b>, frozen as eval-v1</li></ul></div>
+    </div>
+    <div class="step" style="--c:var(--green)">
+      <div class="badge"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+      <div class="card"><p class="k">06 · OUTCOMES (SEED 0)</p><h2>Enforcement works</h2>
+        <p class="big">1.00 → 0.38</p><ul style="margin-top:8px;"><li>invalid acceptance, agent alone vs harness</li><li>claim error <b>0.15 → 0.03</b></li><li>Critic: no detectable extra gain</li></ul></div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="panel" style="flex:0.9;"><p class="k">TECH STACK</p>
+      <div class="pills"><span class="pill">Python 3.12</span><span class="pill">LangGraph</span><span class="pill">Qwen 3.8 27B · SovereignEG</span><span class="pill">scikit-learn</span><span class="pill">XGBoost · LightGBM</span><span class="pill">AutoGluon</span><span class="pill">Docker + PEP 578</span><span class="pill">Pydantic v2</span><span class="pill">FastAPI</span><span class="pill">pytest · ruff · mypy</span><span class="pill">GitHub Actions</span></div></div>
+    <div class="panel" style="flex:1.1;"><p class="k">TIMELINE</p>
+      <div class="tl">
+        <div class="ph"><p class="d">30 OCT – 6 NOV</p><p class="n">Design</p><p>Architecture, gates, protocol</p></div>
+        <div class="ph"><p class="d">7 – 13 NOV</p><p class="n">Core</p><p>Sandbox, harness, first guarded run</p></div>
+        <div class="ph"><p class="d">14 – 20 NOV</p><p class="n">Agents</p><p>Critic, pilot, eval-v1 frozen</p></div>
+        <div class="ph"><p class="d">21 – 27 NOV</p><p class="n">Experiments</p><p>Matrix, references, dashboard</p></div>
+        <div class="ph"><p class="d">28 NOV – 4 DEC</p><p class="n">Delivery</p><p>Analysis, client app, presentation</p></div>
+      </div></div>
+  </div>
+</div>
+<div class="foot"><p>Team: Seifeldin Ahmed Maazouz · Ahmed Alaa ElNaggar · Abdelrahman Agha · Menna El Gharably · Hazem Hassan</p><p>193 tests · 91% coverage · 0 sandbox escapes</p></div>
+</body>
+</html>
