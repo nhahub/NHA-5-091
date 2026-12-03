@@ -16,6 +16,7 @@ score.
 | [docs/requirements.md](docs/requirements.md) | Testable functional and non-functional requirements |
 | [docs/arch.md](docs/arch.md) | Components, authority order, data flow, isolation rules, LLM providers, sandbox backends |
 | [docs/file-structure.md](docs/file-structure.md) | Repository layout and what belongs where |
+| [docs/self-hosting.md](docs/self-hosting.md) | Install, configure, and run the client app on your own host |
 | [PROGRESS.md](PROGRESS.md) | Implementation log: what is done, decisions, tests, open issues |
 
 ## Setup
@@ -106,8 +107,8 @@ resets: finished runs are kept and the rest are retried.
    are proposed for blocking, each with its reason.
 3. **Confirm**: the client edits any field and picks a preset: *Best and safest* (C4),
    *Fast and cheap* (C3, 4 experiments) or *Must be explainable* (C4 with
-   `interpretable_only`), each with a time and token estimate. Approval and practice notes
-   are optional switches.
+   `interpretable_only`), or *Set my own limit* (4–40 experiments), each with a time and
+   token estimate. Approval and practice notes are optional switches.
 4. **Live build**: experiment scores as they arrive (rejected ones in red), the nine checks
    filling in, a plain-language timeline, and an approval sheet when approval is on.
 5. **Results**: verdict in plain words, promised against real (hidden-row) score, every

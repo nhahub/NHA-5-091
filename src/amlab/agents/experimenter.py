@@ -62,6 +62,8 @@ class ExperimenterContext:
     tokens_left: int | None
     binding_audit: bool
     guidance: str | None = None  # stretch: retrieved notes and lessons (amlab run --assist)
+    # stretch: notes from a person who refused a candidate (amlab run --approve)
+    human_feedback: list[str] = field(default_factory=list)
 
 
 class Experimenter:
@@ -98,6 +100,16 @@ class Experimenter:
             parts += [h.render(h.experiment_id in last_with_source) for h in ctx.history]
         else:
             parts.append("No experiments yet.")
+        if ctx.human_feedback:
+            parts += [
+                "## Feedback from the person who will use the model (follow it)",
+                "\n".join(f"- {note}" for note in ctx.human_feedback),
+                "The person refused the candidates above. Your next experiment must address "
+                "this feedback. Do not resubmit a refused experiment or an unchanged copy of "
+                "it: identical candidates are refused automatically. If the feedback names "
+                "columns to avoid, leave them out of `features`. The platform rules still "
+                "apply.",
+            ]
         if ctx.guidance:
             parts += ["## Reference notes (advisory; the platform rules always apply)",
                       ctx.guidance]

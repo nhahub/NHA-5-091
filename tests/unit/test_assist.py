@@ -209,3 +209,28 @@ def test_cohen_kappa_and_audit_sample(tmp_path):
         sheet.to_csv(path, index=False)
     result = agreement(a, b)
     assert result["n_runs"] == 6 and len(result["accepted_model_valid"]["disagreements"]) == 1
+
+
+def test_timeline_shows_the_refusal_note_and_the_extra_try():
+    from amlab.client.analysis import timeline
+
+    entries = [
+        {"kind": "human_approval", "ts": None,
+         "payload": {"approved": False, "note": "drop region", "reviewer": "dashboard"}},
+        {"kind": "budget_extended", "ts": None, "payload": {"extra_experiments": 1}},
+        {"kind": "human_approval", "ts": None,
+         "payload": {"approved": False, "note": "no answer within 900s", "reviewer": "timeout"}},
+    ]
+    items = timeline(entries, "roc_auc")
+    assert items[0]["detail"] == "Your note: drop region"
+    assert "change its approach" in items[0]["text"]
+    assert "one more experiment" in items[1]["text"].lower()
+    assert "detail" not in items[2]  # a timeout has no note from the person
+
+
+def test_what_if_slider_steps_are_round_numbers():
+    from amlab.client.analysis import _nice_step
+
+    assert _nice_step(116.0215) == 2.0
+    assert _nice_step(1.0) == 0.01
+    assert _nice_step(0.37) == 0.005

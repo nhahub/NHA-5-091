@@ -120,14 +120,41 @@ app = FastAPI(title="amlab", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.middleware("http")
+async def revalidate_static(request: Any, call_next: Any) -> Any:
+    """Make browsers check for a newer app.js or app.css instead of running a stale copy."""
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(STATIC / "app.html")
 
 
+FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+           '<rect width="32" height="32" rx="8" fill="#1F4FB8"/>'
+           '<path d="M9 22l7-13 7 13" fill="none" stroke="#fff" stroke-width="3" '
+           'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    return Response(FAVICON, media_type="image/svg+xml",
+                    headers={"Cache-Control": "max-age=86400"})
+
+
 @app.get("/lab")
 def lab() -> FileResponse:
     return FileResponse(STATIC / "lab.html")
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Liveness probe for a reverse proxy or process manager."""
+    return {"status": "ok"}
 
 
 # --------------------------------------------------------------------------- research view
@@ -150,7 +177,9 @@ def list_runs() -> list[dict[str, Any]]:
                                                 "claimed_score", "lockbox_score")}
             summary["verdict"] = (data.get("verdict") or {}).get("label")
         else:
-            summary["verdict"] = "running" if (run_dir / "client.json").exists() else None
+            # Same rule as the client app: a run with no recent activity has stopped.
+            summary["verdict"] = _run_state(run_dir) if (run_dir / "client.json").exists() \
+                else None
         out.append({"key": _key(run_dir.relative_to(root)),
                     "name": run_dir.relative_to(root).as_posix(), **summary})
     return out
@@ -276,9 +305,9 @@ def draft(req: DraftRequest) -> dict[str, Any]:
     """A contract draft from the goal in plain words; the client confirms every field."""
     _require_client_mode()
     from amlab.client import (
-        PRESETS,
         complete_draft,
-        estimate,
+        effort_options,
+        preset_options,
         profile_dataset,
         refine_with_llm,
         rule_draft,
@@ -315,9 +344,16 @@ def draft(req: DraftRequest) -> dict[str, Any]:
         "draft": result, "draft_tokens": tokens, "target_report": target_info,
         "columns": [c["name"] for c in profile["columns"]],
         "supported": target_info is not None,
-        "presets": [{"id": k, **{f: v[f] for f in ("title", "detail", "config")},
-                     "estimate": estimate(k)} for k, v in PRESETS.items()],
+        "presets": preset_options(),
+        "effort": effort_options(),
+        "metric_help": _metric_help(),
     }
+
+
+def _metric_help() -> dict[str, str]:
+    from amlab.client.draft import METRIC_EXPLAIN
+
+    return dict(METRIC_EXPLAIN)
 
 
 # --------------------------------------------------------------------------- client: runs
@@ -343,6 +379,7 @@ class ClientRunRequest(BaseModel):
     assist: bool = False
     approve: bool = False
     preset: str | None = None
+    max_experiments: int | None = Field(default=None, ge=1)
     prompt: str = Field(default="", max_length=2000)
     title: str = Field(default="", max_length=120)
 
@@ -367,13 +404,32 @@ def _contract(req: ClientRunRequest, dataset: Path) -> GoalContract:
 
 
 def _start(req: ClientRunRequest) -> dict[str, Any]:
-    from amlab.client import PRESETS
+    from amlab.client import PRESETS, effort_budgets, max_experiments_ceiling
+    from amlab.settings import Budgets
 
     preset = PRESETS.get(req.preset or "")
+    budget_overrides: dict[str, Any] | None = None
+    if req.preset == "custom":
+        if req.max_experiments is None:
+            raise HTTPException(422, "max_experiments is required with the custom preset")
+        ceiling = max_experiments_ceiling()
+        if not 4 <= req.max_experiments <= ceiling:
+            raise HTTPException(422, f"max_experiments must be between 4 and {ceiling}")
+        preset = {"config": "C4", "interpretable_only": False}
+        budget_overrides = effort_budgets(req.max_experiments)
+    elif req.max_experiments is not None:
+        raise HTTPException(422, "max_experiments is only allowed with the custom preset")
     if preset:
         req = req.model_copy(update={"config": preset["config"],
                                      "interpretable_only": req.interpretable_only
                                      or preset["interpretable_only"]})
+        if not budget_overrides:
+            budget_overrides = preset["budgets"] or None
+        # The operator ceiling caps presets too, not only the advanced control.
+        cap = (budget_overrides or {}).get("max_experiments") or Budgets.load().max_experiments
+        ceiling = max_experiments_ceiling()
+        if cap > ceiling:
+            budget_overrides = effort_budgets(ceiling)
     contract = _contract(req, _dataset_path(req.dataset))
     run_id = f"{req.config}-{Path(req.dataset).stem}-{time.strftime('%Y%m%dT%H%M%S')}"
     run_dir = runs_root() / "client" / run_id
@@ -388,13 +444,11 @@ def _start(req: ClientRunRequest) -> dict[str, Any]:
     cmd = [sys.executable, "-m", "amlab.cli.main", "run", "--contract", str(contract_path),
            "--config", req.config, "--seed", str(req.seed), "--run-dir", str(run_dir),
            "--client-report"]
-    if preset and preset["budgets"]:
-        from amlab.settings import Budgets
-
-        budgets = Budgets.load(**preset["budgets"])
-        values = {k: getattr(budgets, k) for k in budgets.__dataclass_fields__ if k != "extra"}
-        (run_dir / "budgets.yaml").write_text(yaml.safe_dump(values), encoding="utf-8")
-        cmd += ["--budgets", str(run_dir / "budgets.yaml")]
+    # Always write budgets.yaml to set max_experiments correctly for live status
+    budgets = Budgets.load(**(budget_overrides or {}))
+    values = {k: getattr(budgets, k) for k in budgets.__dataclass_fields__ if k != "extra"}
+    (run_dir / "budgets.yaml").write_text(yaml.safe_dump(values), encoding="utf-8")
+    cmd += ["--budgets", str(run_dir / "budgets.yaml")]
     if req.route:
         cmd.append("--route")
     if req.assist:
@@ -451,7 +505,8 @@ def _summary(run_dir: Path) -> dict[str, Any]:
         "verdict_title": (report.get("verdict") or {}).get("title"),
         "tone": (report.get("verdict") or {}).get("tone"),
         "real": card.get("lockbox_score"), "promised": card.get("claimed_score"),
-        "model": report.get("model"), "has_model": bool(report.get("has_model")),
+        "model": report.get("model") if report.get("has_model") else None,
+        "has_model": bool(report.get("has_model")),
         "minutes": round((card.get("duration_s") or 0) / 60, 1) if card else None,
     }
 
@@ -469,7 +524,7 @@ def client_runs() -> list[dict[str, Any]]:
 @app.get("/api/client/runs/{key}/live")
 def run_live(key: str) -> dict[str, Any]:
     _require_client_mode()
-    from amlab.client import live_status
+    from amlab.client import live_status, model_family
 
     run_dir = _client_run(key)
     out: dict[str, Any] = {"summary": _summary(run_dir), "approvals": []}
@@ -482,8 +537,14 @@ def run_live(key: str) -> dict[str, Any]:
         log = run_dir / "console.log"
         out["console"] = log.read_text(encoding="utf-8", errors="replace")[-2000:] \
             if log.exists() else ""
-    for req in sorted((run_dir / "approval").glob("*.request.json")) \
-            if (run_dir / "approval").is_dir() else []:
+        saved = _read_json(run_dir / "run_error.json")
+        if not isinstance(saved, dict):
+            from amlab.client import describe_run_error
+
+            saved = describe_run_error(out["console"])
+        out["error"] = saved
+    waiting = out["state"] == "running" and (run_dir / "approval").is_dir()
+    for req in sorted((run_dir / "approval").glob("*.request.json")) if waiting else []:
         exp = req.name.removesuffix(".request.json")
         data = _read_json(req) or {}
         if (req.parent / f"{exp}.response.json").exists():
@@ -492,6 +553,7 @@ def run_live(key: str) -> dict[str, Any]:
                                                                              0)))
         if left > 0:
             out["approvals"].append({"experiment_id": exp, "seconds_left": int(left),
+                                     "model": model_family(data.get("source")),
                                      "request": _trim(data)})
     return out
 
@@ -603,6 +665,7 @@ async def run_score(key: str, file: UploadFile = File(...)) -> Response:  # noqa
 class RerunRequest(BaseModel):
     dataset: str | None = None
     preset: str | None = None
+    max_experiments: int | None = Field(default=None, ge=1)
 
 
 @app.post("/api/client/runs/{key}/rerun")
@@ -618,6 +681,11 @@ def rerun(key: str, req: RerunRequest) -> dict[str, Any]:
         update["dataset"] = req.dataset
     if req.preset:
         update["preset"] = req.preset
+        update["interpretable_only"] = False
+        update["max_experiments"] = None
+    if req.max_experiments is not None:
+        update["preset"] = "custom"
+        update["max_experiments"] = req.max_experiments
         update["interpretable_only"] = False
     return _start(base.model_copy(update=update))
 
@@ -650,6 +718,8 @@ def pending_approvals() -> list[dict[str, Any]]:
         data = _read_json(request) or {}
         if time.time() - float(data.get("requested_at", 0)) > float(data.get("timeout_s", 0)):
             continue  # the run already counted it as refused
+        if _run_state(run_dir) != "running":
+            continue  # the run is gone: nobody is waiting for this answer
         out.append({"key": _key(run_dir.relative_to(root)),
                     "run": run_dir.relative_to(root).as_posix(), "request": _trim(data)})
     return out

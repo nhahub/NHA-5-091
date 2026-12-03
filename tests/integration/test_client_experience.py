@@ -58,6 +58,10 @@ def test_rule_draft_reads_the_goal_and_blocks_after_event_columns():
     assert draft["time_column"] == "signup_date"
     assert [b["column"] for b in draft["unavailable"]] == ["refund_issued"]
     assert estimate("fast")["tokens"] < estimate("balanced")["tokens"]
+    assert estimate("balanced", 16)["tokens"] == 60_000
+    assert estimate("balanced", 40)["tokens"] > estimate("balanced", 8)["tokens"]
+    assert estimate("balanced", 16)["minutes_high"] >= 40
+    assert estimate("balanced", 4)["minutes_high"] >= 10
 
 
 def test_llm_refinement_keeps_only_valid_fields():
