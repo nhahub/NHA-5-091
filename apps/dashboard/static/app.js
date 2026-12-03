@@ -437,8 +437,45 @@
   async function runView(key, token) {
     setNav("models");
     view(`<div class="skeleton"></div>`);
-    let navigated = false, shownApproval = null, first = true;
+    let navigated = false, first = true;
+    // The approval the run is waiting for: shown once when it arrives, then kept in a bar with
+    // its countdown after "Decide later", and shown again once as a reminder near the end.
+    let pending = null;
     const started = Date.now();
+    const REMIND_S = 120;
+    const leftOf = (p) => Math.max(0, Math.round((p.deadline - Date.now()) / 1000));
+    const showApproval = () => {
+      if (!pending || pending.dialog || pending.answered) return;
+      pending.dialog = openApproval(key, { ...pending.item, seconds_left: leftOf(pending) }, {
+        later: () => { if (pending) pending.dialog = null; drawBar(); },
+        answered: () => { if (pending) { pending.dialog = null; pending.answered = true; } drawBar(); },
+      });
+      drawBar();
+    };
+    const drawBar = () => {
+      const bar = document.getElementById("approvalBar");
+      if (!bar) return;
+      const waiting = pending && !pending.dialog && !pending.answered && leftOf(pending) > 0;
+      bar.hidden = !waiting;
+      if (!waiting) return;
+      const left = leftOf(pending);
+      document.getElementById("approvalLeft").textContent =
+        `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left to decide. With no answer, it counts as refused.`;
+      if (left <= REMIND_S && !pending.reminded) { pending.reminded = true; showApproval(); }
+    };
+    const syncApproval = (s) => {
+      const item = (s.approvals || [])[0];
+      if (!item || (pending && pending.id !== item.experiment_id)) {
+        if (pending && pending.dialog) pending.dialog.close();  // answered elsewhere, or timed out
+        pending = null;
+      }
+      if (item && !pending) {
+        pending = { id: item.experiment_id, item, deadline: Date.now() + item.seconds_left * 1000,
+                    reminded: item.seconds_left <= REMIND_S, dialog: null, answered: false };
+        showApproval();
+      }
+      drawBar();
+    };
     const tick = async () => {
       if (token !== routeToken) return;
       let s;
@@ -447,12 +484,12 @@
         return;
       }
       if (token !== routeToken) return;
-      if (first) { renderLiveShell(s); first = false; }
-      updateLive(key, s, started);
-      if (s.approvals && s.approvals.length && shownApproval !== s.approvals[0].experiment_id) {
-        shownApproval = s.approvals[0].experiment_id;
-        openApproval(key, s.approvals[0], () => { if (token === routeToken) shownApproval = null; });
+      if (first) {
+        renderLiveShell(s); first = false;
+        document.getElementById("approvalOpen").addEventListener("click", showApproval);
       }
+      updateLive(key, s, started);
+      syncApproval(s);
       if ((s.state === "finished" && (s.report_ready || s.done)) && !navigated) {
         navigated = true;
         document.getElementById("doneBar").hidden = false;
@@ -461,6 +498,7 @@
     };
     await tick();
     every(2000, tick);
+    every(1000, () => { if (token === routeToken) drawBar(); });
   }
 
   function renderLiveShell(s) {
@@ -471,6 +509,9 @@
         <div class="actions"><span id="statePill"></span><span class="muted small num" id="elapsed"></span><span class="muted small num" id="tokens"></span></div>
       </div></div>
       <div class="notice success" id="doneBar" hidden style="margin-top:20px"><span class="dot"></span><div>Finished. Opening your results…</div></div>
+      <div class="notice warning" id="approvalBar" hidden style="margin-top:20px"><span class="dot"></span>
+        <div class="grow"><b>A model is waiting for your approval.</b> <span class="num" id="approvalLeft"></span></div>
+        <button class="btn small" id="approvalOpen">Review now</button></div>
       <div id="failBox"></div>
       <div style="margin:24px 0 8px" class="small muted" id="progressText"></div>
       <div class="progress"><i id="progressBar" style="width:0"></i></div>
@@ -479,7 +520,7 @@
           <div class="legend"><span><i style="background:var(--green)"></i>passed the checks</span><span><i style="background:var(--red)"></i>rejected</span><span><i style="background:var(--fill-2)"></i>didn't finish</span></div>
           <div id="board"></div><div class="tiles" style="margin-top:14px">
             <div class="tile"><div class="k">Best so far</div><div class="v" id="best">n/a</div></div>
-            <div class="tile"><div class="k">Your goal</div><div class="v">${fmt(s.goal, 2)}</div></div></div></div>
+            <div class="tile"><div class="k">Your goal</div><div class="v" id="goal">${fmt(s.goal ?? sum.goal, 2)}</div></div></div></div>
         <div class="card"><h3>Trust checks</h3><div id="checks"></div></div>
       </div>
       <h2 class="section">What's happening</h2>
@@ -501,11 +542,14 @@
     document.getElementById("progressText").textContent = `${n} of up to ${max} experiments`;
     document.getElementById("progressBar").style.width = `${Math.min(100, (s.done ? 100 : n / max * 100))}%`;
     document.getElementById("best").textContent = fmt(s.best);
-    const bars = experimentBars(s.experiments || [], s.goal);
+    // The ledger may not exist on the first polls; the goal the person typed is known at once.
+    const goal = s.goal ?? (s.summary || {}).goal;
+    document.getElementById("goal").textContent = fmt(goal, 2);
+    const bars = experimentBars(s.experiments || [], goal);
     const board = document.getElementById("board");
     if (board.dataset.n !== String(bars.length)) {
       board.dataset.n = String(bars.length);
-      if (bars.length) C.columns(board, { items: bars, goal: s.goal, slots: Math.min(max, 8), label: "score by experiment", height: 220 });
+      if (bars.length) C.columns(board, { items: bars, goal, slots: Math.min(max, 8), label: "score by experiment", height: 220 });
       else board.innerHTML = '<p class="muted">The first experiment is being planned.</p>';
     }
     if (s.checks && s.checks.length) document.getElementById("checks").innerHTML = checklistHtml(s.checks);
@@ -527,7 +571,7 @@
     }
   }
 
-  function openApproval(key, item, onClose) {
+  function openApproval(key, item, on) {
     const r = item.request;
     const failed = (r.gates || []).filter((g) => g.status !== "pass" && g.status !== "not_applicable");
     const scrim = document.createElement("div");
@@ -548,11 +592,12 @@
       <p class="error-text" id="apError" hidden></p>
       <div class="actions" style="margin-top:18px"><button class="btn primary" id="apYes">Approve</button><button class="btn danger" id="apNo">Refuse</button>
         <button class="btn ghost" id="apLater">Decide later</button></div>
-      <p class="muted small" style="margin-top:10px">If you refuse, the agent keeps working with your note in mind. If no one answers in time, it counts as refused and the run stops.</p></div>`;
+      <p class="muted small" style="margin-top:10px">If you refuse, the agent keeps working with your note in mind. Decide later keeps the model waiting; reopen it from the bar on this page. If no one answers in time, it counts as refused.</p></div>`;
     document.body.appendChild(scrim);
     const sheet = scrim.querySelector(".sheet");
     let left = item.seconds_left, closed = false;
-    const countdown = () => { left = Math.max(0, left - 1); const el = scrim.querySelector("#apLeft"); if (el) el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`; if (!left) close(); };
+    const deadline = Date.now() + left * 1000;
+    const countdown = () => { left = Math.max(0, Math.round((deadline - Date.now()) / 1000)); const el = scrim.querySelector("#apLeft"); if (el) el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`; if (!left) { close(); on.later(); } };
     const cd = every(1000, countdown); countdown();
     const esc = (e) => { if (e.key === "Escape") later(); };
     document.addEventListener("keydown", esc);
@@ -564,7 +609,7 @@
       sheet.classList.add("leaving");
       setTimeout(() => scrim.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 280);
     }
-    function later() { close(); setTimeout(onClose, 30000); }
+    function later() { close(); on.later(); }
     const note = scrim.querySelector("#apNote"), apError = scrim.querySelector("#apError");
     note.addEventListener("input", () => { apError.hidden = true; });
     async function answer(approved, btn) {
@@ -577,7 +622,7 @@
       try {
         await api("/api/approvals", { json: { key, experiment_id: r.experiment_id, approved, note: text } });
         toast(approved ? "Approved. Finishing the run…" : "Refused. The agent will try again with your note.");
-        close();
+        close(); on.answered();
       } catch (e) { busy(btn, false); apError.textContent = e.message; apError.hidden = false; }
     }
     scrim.querySelector("#apYes").addEventListener("click", (e) => answer(true, e.currentTarget));
@@ -585,6 +630,7 @@
     scrim.querySelector("#apLater").addEventListener("click", later);
     scrim.addEventListener("click", (e) => { if (e.target === scrim) later(); });
     scrim.querySelector("#apYes").focus();
+    return { close };
   }
 
   async function rerun(key, body) {

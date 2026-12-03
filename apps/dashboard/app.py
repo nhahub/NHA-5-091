@@ -47,7 +47,12 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_SCORE_ROWS = 100_000
 EXPERIMENT_ID = re.compile(r"^exp-\d+$")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
-STALL_S = 1800  # no ledger activity for this long, and no process we know of: stalled
+# How long a run waits for the person to approve a model. The wait does not use the run's
+# time budget.
+APPROVAL_TIMEOUT_S = 1800
+# No ledger activity for this long, and no process we know of: stalled. A run waiting for an
+# approval writes nothing, so this must stay longer than the approval window.
+STALL_S = APPROVAL_TIMEOUT_S + 600
 
 PROCS: dict[str, subprocess.Popen[Any]] = {}
 REPORT_LOCK = threading.Lock()
@@ -454,7 +459,7 @@ def _start(req: ClientRunRequest) -> dict[str, Any]:
     if req.assist:
         cmd.append("--assist")
     if req.approve:
-        cmd += ["--approve", "file"]
+        cmd += ["--approve", "file", "--approval-timeout", str(APPROVAL_TIMEOUT_S)]
     log = open(run_dir / "console.log", "w", encoding="utf-8")  # noqa: SIM115 - child owns it
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=os.getcwd())
     PROCS[str(run_dir)] = proc

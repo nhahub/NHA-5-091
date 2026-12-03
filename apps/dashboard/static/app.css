@@ -224,6 +224,8 @@ tr.detail td { background: var(--fill); font-size: 13px; color: var(--sub); }
 .notice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px;
           border-radius: var(--radius); background: var(--fill); font-size: 14px; }
 .notice + .notice { margin-top: 8px; }
+.notice .grow { flex: 1; min-width: 0; }
+.notice > .btn { flex: none; align-self: center; }
 .notice.warning { background: var(--amber-soft); color: var(--amber-ink); }
 .notice.danger { background: var(--red-soft); color: var(--red-ink); }
 .notice.success { background: var(--green-soft); color: var(--green-ink); }
