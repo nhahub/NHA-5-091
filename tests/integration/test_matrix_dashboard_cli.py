@@ -102,6 +102,65 @@ def test_matrix_halts_when_the_llm_quota_is_spent(instances, tmp_path, monkeypat
     assert runner.halted.is_set() and not runner.done_keys()
 
 
+class DownBackend:
+    name = "docker"
+
+    def check(self):
+        return "failed to connect to the docker API"
+
+
+def sandbox_spec(instances, tmp_path, name):
+    return MatrixSpec(name=name, instances_root=str(instances), configs=["C3"],
+                      baselines=["C0"], seeds=[0], workers=1, sandbox_backend="local",
+                      allow_local_sandbox=True, output_dir=str(tmp_path),
+                      llm={"experimenter": {"provider": "scripted", "model": "m"}})
+
+
+def test_matrix_preflight_stops_before_any_run(instances, tmp_path, monkeypatch):
+    from amlab.sandbox import SandboxUnavailable
+
+    runner = MatrixRunner(sandbox_spec(instances, tmp_path, "preflight"))
+    monkeypatch.setattr("amlab.runner.make_backend", lambda name: DownBackend())
+    with pytest.raises(SandboxUnavailable, match="docker API"):
+        runner.run()
+    assert not runner.results_path.exists()  # nothing recorded, so nothing to clean up
+
+
+def test_matrix_halts_when_the_sandbox_goes_down(instances, tmp_path, monkeypatch):
+    from amlab.sandbox import SandboxUnavailable
+
+    runner = MatrixRunner(sandbox_spec(instances, tmp_path, "down"))
+
+    def down(job):
+        raise SandboxUnavailable("docker: failed to connect to the docker API")
+
+    monkeypatch.setattr(runner, "run_job", down)
+    runner.run()
+    rows = load_results(runner.results_path)
+    assert len(rows) == 1 and rows.iloc[0]["status"] == "infra_error"  # the rest stay pending
+    assert "sandbox unavailable" in rows.iloc[0]["error"]
+    assert runner.halted.is_set() and not runner.done_keys()
+
+
+def test_a_run_without_a_model_is_void_if_the_sandbox_is_down_after(instances, tmp_path,
+                                                                    monkeypatch):
+    runner = MatrixRunner(sandbox_spec(instances, tmp_path, "after"))
+    backends = iter([None, DownBackend()])  # up for the preflight, down after the run
+
+    def backend(name):
+        b = next(backends)
+        return b if b is not None else type("Up", (), {"check": lambda self: None})()
+
+    monkeypatch.setattr("amlab.runner.make_backend", backend)
+    monkeypatch.setattr(runner, "run_job", lambda job: {
+        "instance_id": job.instance_id, "config_id": job.config_id, "seed": job.seed,
+        "status": "completed", "claimed_score": None, "end_reason": "baseline finished"})
+    runner.run()
+    rows = load_results(runner.results_path)
+    assert len(rows) == 1 and rows.iloc[0]["status"] == "infra_error"
+    assert runner.halted.is_set()
+
+
 def test_matrix_refuses_local_sandbox_for_evaluation(instances, tmp_path):
     with pytest.raises(ValueError, match="docker"):
         MatrixRunner(MatrixSpec(name="x", instances_root=str(instances), configs=["C3"],

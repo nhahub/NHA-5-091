@@ -4,6 +4,9 @@ appends one JSON line per run to results.jsonl. Resumable: finished runs are ski
 Rules from the plan: configurations are interleaved in time; an infrastructure crash is
 rerun once; genuine agent failures are outcomes, not crashes. Evaluation runs pin the LLM
 config (environment overrides are ignored) and require the Docker sandbox.
+
+A sandbox that cannot run jobs is never scored: the matrix checks it before starting, a run
+that hits it is recorded as `infra_error` (and retried on resume), and the matrix stops.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from amlab.baselines import BASELINES, BaselineUnavailable, run_baseline
 from amlab.benchmark.labels import label_run
 from amlab.llm import LLMConfig, LLMError, LLMUnavailable
 from amlab.orchestration import guard_config, load_contract, run_llm_config
-from amlab.sandbox import SandboxExecutor, make_backend
+from amlab.sandbox import SandboxExecutor, SandboxUnavailable, make_backend
 from amlab.settings import Budgets, load_thresholds, read_yaml
 
 
@@ -64,6 +67,7 @@ class MatrixRunner:
     out_dir: Path = field(init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     halted: threading.Event = field(default_factory=threading.Event)
+    halt_reason: str = ""
 
     def __post_init__(self) -> None:
         self.out_dir = Path(self.spec.output_dir) / self.spec.name
@@ -146,13 +150,30 @@ class MatrixRunner:
             )
         return label_run(result, contract, data, hidden_dir, executor, self.thresholds)
 
+    def _sandbox_problem(self) -> str | None:
+        return make_backend(self.spec.sandbox_backend).check()
+
+    def _sandbox_down(self, job: Job, reason: str, attempts: int) -> dict[str, Any]:
+        # Every later run would fail the same way: stop starting runs; resume once it is back.
+        self.halted.set()
+        self.halt_reason = "the sandbox is unavailable"
+        return self._failure_row(job, "infra_error", f"sandbox unavailable: {reason}", attempts)
+
     def _attempt(self, job: Job) -> dict[str, Any]:
         last = ""
         for attempt in range(2):  # infrastructure crashes are rerun once
             try:
                 row = self.run_job(job)
                 row["attempts"] = attempt + 1
+                if row.get("status") == "completed" and row.get("claimed_score") is None:
+                    # No model: make sure that is the configuration's outcome, not a sandbox
+                    # that went down during the run (its crashes look like pipeline crashes).
+                    problem = self._sandbox_problem()
+                    if problem:
+                        return self._sandbox_down(job, problem, attempt + 1)
                 return row
+            except SandboxUnavailable as exc:
+                return self._sandbox_down(job, str(exc), attempt + 1)
             except BaselineUnavailable as exc:
                 return self._failure_row(job, "unavailable", str(exc), attempt + 1)
             except LLMUnavailable as exc:
@@ -160,6 +181,7 @@ class MatrixRunner:
                 if exc.quota:
                     # The allowance is spent: stop starting runs; resume after it resets.
                     self.halted.set()
+                    self.halt_reason = "the LLM quota is spent"
                     return self._failure_row(job, "infra_error", last, attempt + 1)
             except LLMError as exc:
                 # Provider failures before the run could start are infrastructure problems.
@@ -178,6 +200,11 @@ class MatrixRunner:
         pending = [j for j in self.jobs() if j.key not in done]
         if limit is not None:
             pending = pending[:limit]
+        if pending:
+            problem = self._sandbox_problem()
+            if problem:  # nothing is started, so nothing has to be cleaned up
+                raise SandboxUnavailable(f"the {self.spec.sandbox_backend} sandbox cannot run "
+                                         f"jobs, so no run was started: {problem}")
 
         def work(job: Job) -> None:
             if self.halted.is_set():
@@ -187,8 +214,8 @@ class MatrixRunner:
         with ThreadPoolExecutor(max_workers=max(1, self.spec.workers)) as pool:
             list(pool.map(work, pending))
         if self.halted.is_set():
-            print("matrix halted: the LLM quota is spent. Rerun the same command after it "
-                  "resets; finished runs are kept and failed ones are retried.")
+            print(f"matrix halted: {self.halt_reason}. Rerun the same command once that is "
+                  "fixed; finished runs are kept and failed ones are retried.")
         return self.results_path
 
 
